@@ -100,6 +100,59 @@ render_template() {
     fi
 }
 
+# 整行替换 KEY=VALUE（行内注释随之丢弃）；不存在则追加。不打印无关文件内容。
+set_env_key() {
+    local file="$1" key="$2" value="$3" escaped
+    escaped="$(printf '%s' "$value" | sed -e 's/[\\&|]/\\&/g')"
+    if ((DRY_RUN)); then
+        echo "  [dry-run] $file: $key=$value"
+    elif grep -q "^${key}=" "$file"; then
+        sed -i "s|^${key}=.*|${key}=${escaped}|" "$file"
+    else
+        printf '%s=%s\n' "$key" "$value" >>"$file"
+    fi
+}
+
+# 生成 backend/.env。已有普通文件则保留。
+# 模板拒绝：父路径或自身是符号链接，或文件名是 .env / .env.prod / .env.example / auth.json。
+# 这些检查不读取模板内容。其余普通文件仍可能含密钥，由操作者负责，不能当成已证明安全。
+ensure_env_file() {
+    local env_file="$APP_DIR/backend/.env" template="${ENV_TEMPLATE:-}" cursor parent
+    if [[ -f $env_file ]]; then
+        log "保留已有 $env_file"
+        return 0
+    fi
+    if [[ -z $template ]]; then
+        template="$APP_DIR/backend/.env.example.public"
+    fi
+    cursor="$template"
+    while true; do
+        parent="$(dirname -- "$cursor")"
+        [[ $parent == "$cursor" ]] && break
+        if [[ -L $parent ]]; then
+            die "环境模板的父路径含符号链接，已拒绝且未读取、未复制"
+        fi
+        cursor="$parent"
+    done
+    if [[ -L $template ]]; then
+        die "环境模板是符号链接，已拒绝且未读取、未复制"
+    fi
+    case "$(basename -- "$template")" in
+        .env|.env.prod|.env.example|auth.json)
+            die "环境模板使用了被拒绝的文件名，已拒绝且未读取、未复制"
+            ;;
+    esac
+    [[ -f $template ]] || die "未找到环境模板（可设置 ENV_TEMPLATE；不会使用被拒绝的文件名或符号链接）"
+    log "由普通文件模板生成 .env（不打印模板内容）"
+    run install -m 640 -o "$SERVICE_USER" -g "$SERVICE_USER" "$template" "$env_file"
+    set_env_key "$env_file" UPLOAD_DIR "$DATA_DIR/uploads"
+    if [[ ${SERVER_NAME:-_} == _ ]]; then
+        set_env_key "$env_file" CORS_ORIGINS '[]'
+    else
+        set_env_key "$env_file" CORS_ORIGINS "[\"http://$SERVER_NAME\"]"
+    fi
+}
+
 # 校验并重载 nginx；校验失败返回 1，由调用方决定如何回滚
 reload_nginx() {
     have nginx || return 0

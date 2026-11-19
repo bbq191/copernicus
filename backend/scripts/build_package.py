@@ -10,6 +10,8 @@
 """
 
 import argparse
+import os
+import stat
 import tarfile
 import tomllib
 from datetime import datetime
@@ -25,61 +27,116 @@ INCLUDE_ROOTS = [
     "scripts",
     "hotwords.txt",
     "pyproject.toml",
-    ".env.prod",
-    ".env.example",
+    ".env.example.public",
 ]
 
 # 目录或文件名（相对 backend/ 的任一层级）命中即剔除
 EXCLUDE_NAMES = frozenset({
     "__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache",
-    "tests", "uploads", "examples", ".env", ".git", ".gitignore",
+    "tests", "uploads", "examples", ".env", ".env.prod", ".env.example", ".git", ".gitignore",
 })
 EXCLUDE_SUFFIXES = frozenset({".pyc", ".pyo"})
 # 打包工具本身不属于运行时
 EXCLUDE_FILES = frozenset({Path("scripts/build_package.py")})
+CREDENTIAL_NAMES = frozenset({"auth.json", "credentials.json", "secrets.json"})
+CREDENTIAL_SUFFIXES = frozenset({".pem", ".key", ".p12", ".pfx"})
+PUBLIC_TEMPLATE = Path(".env.example.public")
+
+
+def _sensitive_name(name: str) -> bool:
+    if name == ".env" or name.startswith(".env."):
+        return True
+    if name in CREDENTIAL_NAMES:
+        return True
+    return Path(name).suffix.lower() in CREDENTIAL_SUFFIXES
 
 
 def _is_excluded(rel: Path) -> bool:
-    """rel 为相对 backend/ 的路径。只检查相对部分，避免上层目录恰好叫 tests/examples 时全部被剔除。"""
+    """rel 为相对 backend/ 的路径。顶层公开模板是唯一例外。"""
+    if rel == PUBLIC_TEMPLATE:
+        return False
     return (
         rel in EXCLUDE_FILES
         or rel.suffix in EXCLUDE_SUFFIXES
-        or any(part in EXCLUDE_NAMES for part in rel.parts)
+        or any(part in EXCLUDE_NAMES or _sensitive_name(part) for part in rel.parts)
     )
 
 
-def _iter_files(roots: list[str]):
+def _regular_file(path: Path) -> bool:
+    if path.is_symlink():
+        return False
+    try:
+        return stat.S_ISREG(path.lstat().st_mode)
+    except OSError:
+        return False
+
+
+def _iter_files(roots: list[str], base: Path):
+    """不跟随符号链接。链接、嵌套环境文件和认证文件都不进入归档。"""
     for name in roots:
-        entry = BACKEND_DIR / name
+        entry = base / name
+        if entry.is_symlink():
+            continue
         if not entry.exists():
             print(f"[warn] 白名单条目不存在，已跳过：{name}")
             continue
-        candidates = [entry] if entry.is_file() else sorted(entry.rglob("*"))
-        for path in candidates:
-            rel = path.relative_to(BACKEND_DIR)
-            if path.is_file() and not _is_excluded(rel):
-                yield path, rel
+        if _regular_file(entry):
+            rel = Path(name)
+            if not _is_excluded(rel):
+                yield entry, rel
+            continue
+        if not entry.is_dir():
+            continue
+        for dirpath, dirnames, filenames in os.walk(entry, followlinks=False):
+            dirnames[:] = [
+                item for item in dirnames
+                if not (
+                    Path(dirpath, item).is_symlink()
+                    or item in EXCLUDE_NAMES
+                    or _sensitive_name(item)
+                )
+            ]
+            for filename in filenames:
+                path = Path(dirpath, filename)
+                if not _regular_file(path):
+                    continue
+                rel = path.relative_to(base)
+                if not _is_excluded(rel):
+                    yield path, rel
 
 
-def _read_version() -> str:
+def _read_version(base: Path) -> str:
+    """读取普通项目元数据中的版本。元数据本身是链接时不打开目标，改用兜底版本。"""
+    meta = base / "pyproject.toml"
     try:
-        with open(BACKEND_DIR / "pyproject.toml", "rb") as f:
-            return tomllib.load(f)["project"]["version"]
+        info = meta.lstat()
+    except OSError:
+        return "0.0.0"
+    if stat.S_ISLNK(info.st_mode) or not stat.S_ISREG(info.st_mode):
+        return "0.0.0"
+    try:
+        with open(meta, "rb") as handle:
+            return tomllib.load(handle)["project"]["version"]
     except (OSError, KeyError, tomllib.TOMLDecodeError):
         return "0.0.0"
 
 
-def build(output_dir: Path, include_models: bool = True) -> tuple[Path, list[str]]:
+def build(
+    output_dir: Path,
+    include_models: bool = True,
+    backend_dir: Path | None = None,
+) -> tuple[Path, list[str]]:
+    base = backend_dir or BACKEND_DIR
     roots = [r for r in INCLUDE_ROOTS if include_models or r != "models"]
     timestamp = datetime.now().strftime("%Y%m%d-%H%M")
     output_dir.mkdir(parents=True, exist_ok=True)
-    archive_path = output_dir / f"copernicus-backend-{_read_version()}-{timestamp}.tar.gz"
+    archive_path = output_dir / f"copernicus-backend-{_read_version(base)}-{timestamp}.tar.gz"
 
     included: list[str] = []
     with tarfile.open(archive_path, "w:gz") as tar:
-        for path, rel in _iter_files(roots):
+        for path, rel in _iter_files(roots, base):
             arcname = f"backend/{rel.as_posix()}"
-            tar.add(path, arcname=arcname)
+            tar.add(path, arcname=arcname, recursive=False)
             included.append(arcname)
     return archive_path, included
 

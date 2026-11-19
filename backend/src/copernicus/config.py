@@ -114,6 +114,9 @@ class Settings(BaseSettings):
     # CORS
     cors_origins: list[str] = ["http://localhost:3000"]
 
+    # Swagger UI 静态资源根。默认与原先写死的镜像相同；环境变量 SWAGGER_UI_DIST_BASE 可改为内网副本。
+    swagger_ui_dist_base: str = "https://registry.npmmirror.com/swagger-ui-dist/5/files"
+
     # Video processing
     video_extensions: str = ".mp4,.avi,.mov,.mkv,.flv,.wmv"
 

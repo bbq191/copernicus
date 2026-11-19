@@ -32,6 +32,11 @@ usage() {
   --server-name NAME  Nginx server_name / 访问域名或 IP（默认 _，匹配任意）
   --port N            后端监听端口，仅本机回环（默认 ${PORT}）
   --python PATH       Python 3.12 解释器（默认自动查找）
+                      额外候选可设 PYTHON_CANDIDATES（冒号分隔的可执行文件路径）
+  环境变量 ENV_TEMPLATE  可选的普通文件。默认 backend/.env.example.public
+                      拒绝符号链接、含符号链接的父路径，以及名为
+                      .env / .env.prod / .env.example / auth.json 的文件。
+                      其他文件名不表示内容已证明不含密钥
   --cpu               安装 CPU 版 PyTorch（无 NVIDIA GPU 时使用）
   --torch-index URL   PyTorch 下载源（默认 CUDA 12.1）
   --download-models   联网预下载 ASR 模型
@@ -80,8 +85,13 @@ parse_args() {
 
 find_python() {
     local candidate
+    local -a extras=()
+    # PYTHON_CANDIDATES 是冒号分隔的解释器路径。未设置时仍走下面的默认搜索。
+    if [[ -n ${PYTHON_CANDIDATES:-} ]]; then
+        IFS=':' read -r -a extras <<< "$PYTHON_CANDIDATES"
+    fi
     for candidate in "$PYTHON" "$(command -v python3.12 || true)" \
-        /usr/local/bin/python3.12 /home/*/.pyenv/versions/3.12*/bin/python; do
+        "${extras[@]}" /usr/local/bin/python3.12 /home/*/.pyenv/versions/3.12*/bin/python; do
         [[ -n $candidate && -x $candidate ]] && { echo "$candidate"; return 0; }
     done
     return 1
@@ -131,40 +141,6 @@ ensure_user() {
         "$backend/.venv" "$backend/models"
     ((SKIP_FRONTEND)) || run install -d -o "$SERVICE_USER" -g "$SERVICE_USER" \
         "$frontend/node_modules" "$frontend/dist"
-}
-
-ensure_env_file() {
-    local env_file="$APP_DIR/backend/.env" template
-    if [[ -f $env_file ]]; then
-        log "保留已有 $env_file"
-        return 0
-    fi
-    for template in "$APP_DIR/backend/.env.prod" "$APP_DIR/backend/.env.example"; do
-        [[ -f $template ]] && break
-    done
-    [[ -f $template ]] || die "未找到 .env 模板（$APP_DIR/backend/.env.prod 或 .env.example）"
-    log "由 $(basename "$template") 生成 .env"
-    run install -m 640 -o "$SERVICE_USER" -g "$SERVICE_USER" "$template" "$env_file"
-    set_env_key "$env_file" UPLOAD_DIR "$DATA_DIR/uploads"
-    # 同源部署（Nginx 统一入口）无需 CORS；指定域名时放行该来源
-    if [[ $SERVER_NAME == _ ]]; then
-        set_env_key "$env_file" CORS_ORIGINS '[]'
-    else
-        set_env_key "$env_file" CORS_ORIGINS "[\"http://$SERVER_NAME\"]"
-    fi
-}
-
-# 整行替换 KEY=VALUE（行内注释随之丢弃）；不存在则追加
-set_env_key() {
-    local file="$1" key="$2" value="$3" escaped
-    escaped="$(printf '%s' "$value" | sed -e 's/[\\&|]/\\&/g')"
-    if ((DRY_RUN)); then
-        echo "  [dry-run] $file: $key=$value"
-    elif grep -q "^${key}=" "$file"; then
-        sed -i "s|^${key}=.*|${key}=${escaped}|" "$file"
-    else
-        printf '%s=%s\n' "$key" "$value" >>"$file"
-    fi
 }
 
 setup_backend() {

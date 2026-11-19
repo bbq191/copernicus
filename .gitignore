@@ -1,0 +1,37 @@
+# 本地环境与凭据。已经跟踪的文件不会因此自动移出版本库。
+.env
+.env.*
+!.env.example.public
+auth.json
+
+# 运行产物与客户媒体。仓库不收样例音视频。
+uploads/
+backend/uploads/
+backend/models/
+*.wav
+*.mp3
+*.m4a
+*.flac
+*.ogg
+*.mp4
+*.mov
+*.avi
+*.mkv
+*.webm
+*.png
+*.jpg
+*.jpeg
+*.gif
+*.webp
+*.pdf
+*.har
+
+# 构建与工具缓存
+node_modules/
+dist/
+.venv/
+__pycache__/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.py[cod]

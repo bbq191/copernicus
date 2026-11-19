@@ -203,8 +203,6 @@ _OPENAPI_TAGS = [
     },
 ]
 
-_NPMMIRROR = "https://registry.npmmirror.com/swagger-ui-dist/5/files"
-
 app = FastAPI(
     title="Copernicus",
     description="""\
@@ -231,8 +229,8 @@ async def swagger_ui():
     return get_swagger_ui_html(
         openapi_url=app.openapi_url,
         title=app.title,
-        swagger_js_url=f"{_NPMMIRROR}/swagger-ui-bundle.js",
-        swagger_css_url=f"{_NPMMIRROR}/swagger-ui.css",
+        swagger_js_url=f"{settings.swagger_ui_dist_base.rstrip('/')}/swagger-ui-bundle.js",
+        swagger_css_url=f"{settings.swagger_ui_dist_base.rstrip('/')}/swagger-ui.css",
     )
 
 app.add_middleware(

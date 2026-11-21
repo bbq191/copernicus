@@ -21,7 +21,7 @@ from copernicus.schemas.compliance import ComplianceReport, ComplianceRule, Viol
 from copernicus.services.compliance_filters import run_filters
 from copernicus.services.llm import LLMClient
 from copernicus.services.rule_file_parser import parse_rule_file
-from copernicus.services.rule_registry import RuleRegistry, StructuredRule
+from copernicus.services.rule_registry import RuleRegistry, StructuredRule, require_unique_rule_ids
 from copernicus.utils.llm_parse import extract_json_array, strip_think_tags
 from copernicus.utils.text import format_timestamp
 from copernicus.utils.types import ProgressCallback
@@ -37,7 +37,7 @@ _VISION_SUMMARY_MAX_GAPS = 5  # 最多列出的缺失时段数，避免 prompt �
 # ------------------------------------------------------------------ #
 
 _AUDIT_SYSTEM_PROMPT = """\
-你是一个保险行业合规审核专家。你的任务是严谨、准确地判定语音转录文本是否违反审核规则。
+你是合规审核助手。请只根据调用方给出的规则判断转写文本。内置规则若出现，只是虚构示例，不是法律意见。
 
 ### 审核推理框架（必须遵循）
 
@@ -52,17 +52,15 @@ _AUDIT_SYSTEM_PROMPT = """\
 **第三步：判断是否违规**
 - 精确匹配规则（check_mode=exact）：文本中必须出现规则禁止的原词或同音字变体才算违规
 - 语义审核规则（check_mode=semantic）：文本含义必须与规则直接矛盾才算违规
-- ASR 转写存在同音字误差（如"保种"可能是"保证"），需结合上下文语义判断
+- 转写可能有同音字。精确匹配规则会另做拼音回退，语义规则不要因为同音猜测去套用无关规则。
 
 **第四步：置信度评估**
 仅输出 confidence >= 0.7 的违规。不确定的不要输出。
 
 ### 什么不是违规（反向约束）
-- 产品参数的客观陈述（投保年龄、费率、保额、保障期限）不是"夸大"或"夸大经营成果"
-- 合规的风险提示内容本身不构成违规
-- 保单利益演示中标注"假设投资回报率"属于合规披露，不是承诺收益
-- 仅因包含保险术语不能关联到不相关的规则
-- 正常的产品介绍和条款解读不构成误导
+- 只根据当前规则原文判断，不要套用规则里没有写的行业标准。
+- 客观描述步骤、参数或限制，本身不是违规。
+- 虚构示例词只在规则明确列出时才相关。
 
 ### 绝对格式约束
 1. 你必须且只能输出一段合法的 JSON 数组。
@@ -84,12 +82,12 @@ _AUDIT_SYSTEM_PROMPT = """\
 }
 
 ### 严重程度判定标准
-- high: 明确违反禁止性规定（如虚假陈述、承诺收益、同业诋毁、使用禁止字样、混淆保险与存款）
-- medium: 措辞不当但非明确违反（如夸大但未明确承诺、缺失必要说明）
-- low: 轻微不规范（如用词不够严谨、风险提示不充分）"""
+- high: 规则明确禁止、且文本直接出现对应情形
+- medium: 与规则相关但没有直接出现禁止情形
+- low: 轻微不完整，例如少了一句说明"""
 
 _SUMMARY_SYSTEM_PROMPT = """\
-你是一个保险行业合规审核专家。请根据给定的违规检查结果，生成一段简明的合规审核总结。
+你是合规审核助手。请根据给定的检查结果写一段简短总结。这些结果来自调用方规则，不是法律意见。
 
 ### 要求
 1. 概括主要违规类型和数量。
@@ -142,6 +140,7 @@ class ComplianceService:
         自定义规则）则跳过模糊匹配，原样使用——这两种来源不会混在同一次调用里。
         """
         total_segments = len(transcript_entries)
+        require_unique_rule_ids(rules)
         transcript_entries, truncated = self._truncate_entries(transcript_entries)
 
         # 结构化规则：已经是 StructuredRule（规则库）则直接用，否则按内容模糊匹配内置规则补全元数据
@@ -534,7 +533,7 @@ def _build_vision_summary(
 ) -> str | None:
     """把人脸检测时间轴整理成给 LLM 的画面证据摘要；没有可用数据时返回 None。
 
-    只统计"全程覆盖率"和"较长的缺失时段"两件事——这是"全程双录"类规则真正关心的，
+    只统计在场时长和较长的缺失时段。这是“画面在场”这类示例规则会用到的证据，
     不逐帧罗列，避免 prompt 被无意义的细节撑爆。
     """
     if not visual_events or session_end_ms <= 0:

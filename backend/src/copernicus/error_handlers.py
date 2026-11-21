@@ -12,6 +12,7 @@ from fastapi.responses import JSONResponse
 from copernicus.exceptions import (
     AudioNotFoundError,
     CopernicusError,
+    DuplicateRuleIdError,
     FileTooLargeError,
     InvalidIdentifierError,
     QueueFullError,
@@ -29,6 +30,7 @@ _ERROR_TABLE: dict[type[CopernicusError], tuple[int, str]] = {
     AudioNotFoundError: (404, "media_not_found"),
     TaskBusyError: (409, "task_busy"),
     InvalidIdentifierError: (422, "invalid_identifier"),
+    DuplicateRuleIdError: (422, "duplicate_rule_id"),
     QueueFullError: (429, "queue_full"),
     FileTooLargeError: (413, "file_too_large"),
     ServiceNotConfiguredError: (503, "service_not_configured"),

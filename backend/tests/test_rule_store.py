@@ -9,7 +9,7 @@ from copernicus.services.rule_store import RuleStore
 def _create(**over) -> CustomRuleCreate:
     fields = {
         "title": "测试规则",
-        "content": "不得承诺保本保息",
+        "content": "不要提到青鸟示例",
         "category": "forbidden_phrase",
         "check_mode": "semantic",
         **over,
@@ -54,7 +54,7 @@ class TestReadAndList:
         assert store.get_rule(9999) is None
 
     def test_get_round_trips_persisted_data(self, store):
-        created = store.create_rule(_create(keywords=["保本", "保息"]))
+        created = store.create_rule(_create(keywords=["青鸟", "星盒"]))
         fetched = store.get_rule(created.id)
         assert fetched == created
 

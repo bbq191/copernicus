@@ -11,17 +11,17 @@
 
 | 路径 | 处理 |
 |---|---|
-| `backend/.env.prod` | 仍被 Git 跟踪。本轮未打开、未 diff、未展示。安装拒绝把它或指向它的链接当模板；打包不收入嵌套环境文件和符号链接。移出版本库必须另做，并且审查时只用路径级统计，不能输出文件内容。历史中的副本不重写。 |
-| `backend/.env.example` | 仍被跟踪。本轮未读取。不作为模板。需要公开默认值时使用新写的 `backend/.env.example.public`。 |
+| `backend/.env.prod` | 本工作区准备从待交付索引中去掉，不打开、不展示内容。历史对象不改写。 |
+| `backend/.env.example` | 同样只按路径移出索引。公开默认值仍只写在 `backend/.env.example.public`。 |
 
 ## 业务规则与模板
 
 | 路径 | 原因 |
 |---|---|
-| `backend/src/copernicus/services/rule_registry.py` | 内置保险产说会规则。替换会改变合规行为，权属也不明。未改。 |
-| `backend/templates/*.md` | 五份纪要模板。未见可摘录的客户专名，但仍是业务模板，权属不明。未替换。 |
-| `backend/hotwords.txt` | 含人员姓名条目和行业术语。未摘录、未改写。公开模板不指向它。 |
-| `docs/intro/features.md`、`docs/intro/deployment.md` | 产品说明，保留。其中仍有业务域描述，以及“由被跟踪环境文件生成配置”的旧句子。本轮不改正文，避免在补丁里搬动原文。 |
+| `backend/src/copernicus/services/rule_registry.py` | 工作区已换成 13 条虚构示例，编号仍是 1–13。这不是法律规则，也不能代替授权。 |
+| `backend/templates/*.md` | 五份模板已改成虚构通用结构，模板 id 未改。 |
+| `backend/hotwords.txt` | 已改成虚构示例词。公开模板默认不指向它。 |
+| `docs/intro/features.md`、`docs/intro/deployment.md` | 工作区已改成当前行为：公开模板、虚构示例规则、去掉具体显卡的生产口吻。 |
 
 ## 素材与历史路径
 
@@ -33,8 +33,8 @@
 - `docs/intro/features.pdf`
 - 已删除的模型分词配置与人脸权重路径
 
-来源不明，不能当示例。现有测试里的领域句子也未逐条证实来源，不改标成可公开样例，也不改写，以免破坏合规回归。新增的合成文本只在 `backend/tests/fixtures/synthetic/`。
+来源不明，不能当示例。历史文件名仍留在这里作为路径证据，不读内容、不改写历史。工作区里的规则、模板、热词和对应测试已改成虚构示例，不只有 `backend/tests/fixtures/synthetic/`。
 
 ## 许可
 
-见 `license-inventory.md`。模型权重、强 copyleft 可能性和缺项目许可证都阻断对外发布。
+见 `license-inventory.md`。那份清单仍是待核材料，不是完整 SBOM，也不是法律授权。其中 AGPL 依赖要按实际链接和使用方式确认义务，不能单独写成一律禁止分发。缺项目许可证和权属确认，仍然不能对外发布。

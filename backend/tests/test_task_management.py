@@ -144,7 +144,7 @@ class TestListTasks:
         assert body["total"] == 2
 
     def test_search_matches_name_or_filename(self, api, persistence):
-        _seed(persistence, TID_A, created_at="2026-01-01T00:00:00+00:00", filename="产说会0101.mp4")
+        _seed(persistence, TID_A, created_at="2026-01-01T00:00:00+00:00", filename="示例会议0101.mp4")
         _seed(persistence, TID_B, created_at="2026-02-01T00:00:00+00:00", filename="周例会.wav")
         persistence.save_data(TID_B, "evaluation.json", {"title": "季度复盘会", "formatted_content": ""})
 

@@ -172,7 +172,7 @@ _OPENAPI_TAGS = [
     {
         "name": "基础 AI",
         "description": (
-            "ASR 转写 + 文字纠错 + 智能摘要（One-Pass，显存占用 ≤ 12 GB）。"
+            "ASR 转写 + 文字纠错 + 智能摘要。显存占用取决于本机，没有单独的显卡型号要求。"
             "覆盖 90% 的日常纪要场景。"
         ),
     },
@@ -206,7 +206,7 @@ _OPENAPI_TAGS = [
 app = FastAPI(
     title="Copernicus",
     description="""\
-三阶段多模态音视频合规审计平台，针对 RTX 5080 16 GB 显存优化。
+音视频转写与合规审核工作台。可在 CPU 上运行；有 NVIDIA GPU 时 ASR 与合成会使用显存。内置合规规则只是虚构示例。
 
 | 层级 | 主入口 | 适用场景 |
 |---|---|---|

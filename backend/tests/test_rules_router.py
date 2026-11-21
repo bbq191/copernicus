@@ -13,8 +13,8 @@ from copernicus.schemas.task import TaskStatus
 from copernicus.services.rule_store import RuleStore
 
 _BODY = {
-    "title": "不得承诺保本",
-    "content": "严禁承诺保本保息",
+    "title": "不要提到青鸟",
+    "content": "不要提到青鸟示例",
     "category": "forbidden_phrase",
     "check_mode": "semantic",
 }
@@ -53,7 +53,7 @@ class TestCreateAndList:
 
         r = api.get("/api/v1/rules")
         assert r.status_code == 200
-        assert [item["title"] for item in r.json()] == ["不得承诺保本", "第二条"]
+        assert [item["title"] for item in r.json()] == ["不要提到青鸟", "第二条"]
 
 
 class TestGetUpdateDelete:

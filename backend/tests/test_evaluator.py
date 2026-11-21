@@ -7,11 +7,11 @@ from copernicus.config import Settings
 from copernicus.services.evaluator import EvaluatorService
 from copernicus.services.llm import ChatResponse
 
-_TEMPLATE_PROMPT = "你是一个会议助手，请生成夕会纪要。"
+_TEMPLATE_PROMPT = "你是一个会议助手，请按虚构结构写一段摘要。"
 
 SAMPLE_EVALUATION_JSON = {
     "formatted_content": "## 今日总结\n- 张三完成了前端开发\n\n## 明日计划\n- 与前端联调模板",
-    "title": "前端开发进度复盘夕会",
+    "title": "虚构复盘示例",
 }
 
 
@@ -43,7 +43,7 @@ class TestEvaluate:
         )
 
         result = await evaluator.evaluate("测试文本", _TEMPLATE_PROMPT)
-        assert result.title == "前端开发进度复盘夕会"
+        assert result.title == "虚构复盘示例"
         assert "今日总结" in result.formatted_content
 
     @pytest.mark.asyncio
@@ -56,7 +56,7 @@ class TestEvaluate:
         )
 
         result = await evaluator.evaluate("测试文本", _TEMPLATE_PROMPT)
-        assert result.title == "前端开发进度复盘夕会"
+        assert result.title == "虚构复盘示例"
 
     @pytest.mark.asyncio
     async def test_evaluate_raises_on_invalid_json(

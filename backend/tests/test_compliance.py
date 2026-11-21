@@ -38,6 +38,12 @@ from copernicus.services.llm import ChatResponse
 from copernicus.services.rule_registry import RuleRegistry
 
 
+def example_rule(rule_id: int, *, as_id: int | None = None) -> ComplianceRule:
+    """用某条虚构示例的完整正文构造上传规则。as_id 可保留另一编号。"""
+    builtin = RuleRegistry.builtin_by_id(rule_id)
+    return ComplianceRule(id=rule_id if as_id is None else as_id, content=builtin.content)
+
+
 # ------------------------------------------------------------------ #
 #  Fixtures
 # ------------------------------------------------------------------ #
@@ -73,22 +79,22 @@ def sample_entries() -> list[dict]:
             "timestamp": "00:30",
             "timestamp_ms": 30000,
             "end_ms": 45000,
-            "speaker": "讲师",
-            "text_corrected": "这款产品的投保年龄是8到65岁，保障期限为终身。",
+            "speaker": "发言人甲",
+            "text_corrected": "【虚构】第一步先核对流程。",
         },
         {
             "timestamp": "01:00",
             "timestamp_ms": 60000,
             "end_ms": 75000,
-            "speaker": "讲师",
-            "text_corrected": "我们公司去年的保费收入创历史新高，是行业第一。",
+            "speaker": "发言人甲",
+            "text_corrected": "【虚构】示例排名并不存在。",
         },
         {
             "timestamp": "01:30",
             "timestamp_ms": 90000,
             "end_ms": 105000,
-            "speaker": "讲师",
-            "text_corrected": "这个产品就像存钱一样，利息比银行高，本金绝对安全。",
+            "speaker": "发言人甲",
+            "text_corrected": "【虚构】这里出现了青鸟。",
         },
     ]
 
@@ -101,40 +107,40 @@ def sample_entries() -> list[dict]:
 class TestExactMatchValidator:
     def test_drops_false_positive_without_keyword(self, registry: RuleRegistry):
         """LLM 报告 rule_id=12 但 original_text 中无禁止关键词 -> 丢弃"""
-        rules = registry.enrich([ComplianceRule(id=12, content="禁止混淆概念")])
+        rules = registry.enrich([example_rule(12)])
         vs = [
             Violation(
                 rule_id=12,
-                rule_content="禁止混淆概念",
-                reason="使用了投保年龄",
+                rule_content="青鸟",
+                reason="没有示例词",
                 confidence=0.9,
-                original_text="投保年龄8到65岁",
+                original_text="这是一句普通示例",
             ),
         ]
-        result = ExactMatchValidator().apply(vs, rules, "投保年龄8到65岁")
+        result = ExactMatchValidator().apply(vs, rules, "这是一句普通示例")
         assert len(result) == 0
 
     def test_keeps_true_positive_with_keyword(self, registry: RuleRegistry):
         """original_text 中包含禁止关键词 -> 保留"""
-        rules = registry.enrich([ComplianceRule(id=12, content="禁止混淆概念")])
+        rules = registry.enrich([example_rule(12)])
         vs = [
             Violation(
                 rule_id=12,
-                rule_content="禁止混淆概念",
-                reason="使用了本金",
+                rule_content="青鸟",
+                reason="出现了青鸟",
                 confidence=0.9,
-                original_text="本金绝对安全",
+                original_text="这里出现了青鸟",
             ),
         ]
-        result = ExactMatchValidator().apply(vs, rules, "本金绝对安全")
+        result = ExactMatchValidator().apply(vs, rules, "这里出现了青鸟")
         assert len(result) == 1
-        assert result[0].original_text == "本金绝对安全"
+        assert result[0].original_text == "这里出现了青鸟"
 
     def test_supplements_missed_violation(self, registry: RuleRegistry):
         """LLM 遗漏但全文中存在禁止关键词 -> 补充添加"""
-        rules = registry.enrich([ComplianceRule(id=12, content="禁止混淆概念")])
+        rules = registry.enrich([example_rule(12)])
         result = ExactMatchValidator().apply(
-            [], rules, "这个产品就像存钱一样，利息比银行高"
+            [], rules, "【虚构】这里出现了青鸟"
         )
         assert len(result) == 1
         assert result[0].rule_id == 12
@@ -142,87 +148,81 @@ class TestExactMatchValidator:
 
     def test_passthrough_non_exact_rules(self, registry: RuleRegistry):
         """非 exact 模式的规则不受影响"""
-        rules = registry.enrich([ComplianceRule(id=5, content="不得夸大收益")])
+        rules = registry.enrich([example_rule(5)])
         vs = [
             Violation(
                 rule_id=5,
-                rule_content="不得夸大收益",
-                reason="夸大了",
+                rule_content="不要绝对",
+                reason="说得太满",
                 confidence=0.8,
-                original_text="收益很高",
+                original_text="演示看起来顺利",
             ),
         ]
-        result = ExactMatchValidator().apply(vs, rules, "收益很高")
+        result = ExactMatchValidator().apply(vs, rules, "演示看起来顺利")
         assert len(result) == 1
 
     def test_homophone_variants(self, registry: RuleRegistry):
-        """ASR 同音字"保正水平"应通过拼音回退命中 rule 13。
+        """虚构同音字「兰灯水平」应通过拼音回退命中规则 13。
 
-        "保正水平"(bao zheng shui ping) 与 "保证水平" 拼音完全一致，
-        但不在 keywords 列表中，正则匹配不到，拼音回退路径应保留该违规。
+        它与关键词「蓝灯水平」拼音相同，但不在关键词列表里。
         """
         rules = registry.enrich([
-            ComplianceRule(id=13, content="不得使用保证水平、零风险等不当用语"),
+            example_rule(13),
         ])
         vs = [
             Violation(
                 rule_id=13,
-                rule_content="禁止不当用语",
-                reason="使用了保证水平的同音字变体",
+                rule_content="示例：精确词蓝灯",
+                reason="出现了蓝灯水平的同音写法",
                 confidence=0.9,
-                original_text="保正水平主要取决于保险公司实际经营成果",
+                original_text="兰灯水平只是虚构例句",
             ),
         ]
         result = ExactMatchValidator().apply(
-            vs, rules, "保正水平主要取决于保险公司实际经营成果"
+            vs, rules, "兰灯水平只是虚构例句"
         )
         assert len(result) == 1
         assert result[0].rule_id == 13
 
     def test_homophone_supplement(self, registry: RuleRegistry):
-        """LLM 遗漏但全文含同音字"犁息" -> 拼音补充路径应添加违规"""
+        """全文里的虚构同音字「轻鸟」应补上规则 12。"""
         rules = registry.enrich([
-            ComplianceRule(id=12, content="不得使用存取、利息、本金等概念"),
+            example_rule(12),
         ])
         result = ExactMatchValidator().apply(
-            [], rules, "这个产品的犁息比银行高"
+            [], rules, "这里出现了轻鸟这个虚构词"
         )
         assert len(result) == 1
         assert result[0].rule_id == 12
 
     def test_pinyin_novel_homophone(self, registry: RuleRegistry):
-        """从未出现在 keywords 中的新同音字变体，验证拼音泛化能力。
-
-        "笨金" 是 "本金" 的同音字变体，不在 keywords 列表中，
-        但拼音匹配应能自动捕获。
-        """
+        """「纷芳」不在关键词列表中，但与「芬芳」同音，应被拼音匹配捕获。"""
         rules = registry.enrich([
-            ComplianceRule(id=12, content="不得使用存取、利息、本金等概念"),
+            example_rule(12),
         ])
         result = ExactMatchValidator().apply(
-            [], rules, "这个产品笨金有保障"
+            [], rules, "句子里写了纷芳"
         )
         assert len(result) == 1
         assert result[0].rule_id == 12
 
     def test_pinyin_no_false_positive(self, registry: RuleRegistry):
-        """拼音不同不应误匹配："保证质量"不应命中"保证水平"。"""
+        """拼音不同不应误匹配。"""
         rules = registry.enrich([
-            ComplianceRule(id=13, content="不得使用保证水平、零风险等不当用语"),
+            example_rule(13),
         ])
         vs = [
             Violation(
                 rule_id=13,
-                rule_content="禁止不当用语",
-                reason="疑似不当用语",
+                rule_content="示例：精确词蓝灯",
+                reason="疑似示例词",
                 confidence=0.8,
-                original_text="我们保证质量是最好的",
+                original_text="我们把流程说明清楚",
             ),
         ]
         result = ExactMatchValidator().apply(
-            vs, rules, "我们保证质量是最好的"
+            vs, rules, "我们把流程说明清楚"
         )
-        # "保证质量"拼音与任何 rule 13 keyword 都不匹配，应被丢弃
         assert len(result) == 0
 
     def test_full_text_pinyin_conversion_reused_across_rules(self, registry: RuleRegistry):
@@ -232,10 +232,10 @@ class TestExactMatchValidator:
         import copernicus.services.compliance_filters as cf
 
         rules = registry.enrich([
-            ComplianceRule(id=12, content="不得使用存取、利息、本金等概念"),
-            ComplianceRule(id=13, content="不得使用保证水平、零风险等不当用语"),
+            example_rule(12),
+            example_rule(13),
         ])
-        full_text = "这个产品笨金有保障，保正水平也很稳定"
+        full_text = "句子里写了纷芳，兰灯水平只是虚构例句"
 
         with patch.object(cf, "_text_to_pinyin", wraps=cf._text_to_pinyin) as spy:
             result = ExactMatchValidator().apply([], rules, full_text)
@@ -251,12 +251,12 @@ class TestExactMatchValidator:
 
 class TestFalsePositiveRegression:
     def test_objective_age_not_exaggeration(self):
-        """'投保年龄8-65岁' + 规则9（不得夸大经营成果）不应误报。
+        """虚构例句加上示例规则 9，空模型输出不应被当成问题。
 
         场景：LLM 返回空数组（新 prompt 的预期行为）。
         """
         raw = "[]"
-        rules = [ComplianceRule(id=9, content="不得夸大经营成果")]
+        rules = [ComplianceRule(id=9, content="不编造排名")]
         violations = _parse_violations(raw, rules)
         assert violations == []
 
@@ -267,13 +267,13 @@ class TestFalsePositiveRegression:
             "timestamp": "00:30",
             "timestamp_ms": 30000,
             "end_ms": 45000,
-            "speaker": "讲师",
-            "original_text": "投保年龄8到65岁",
+            "speaker": "发言人甲",
+            "original_text": "这是一句普通示例",
             "reason": "涉及夸大",
             "severity": "medium",
             "confidence": 0.4,
         }])
-        rules = [ComplianceRule(id=9, content="不得夸大经营成果")]
+        rules = [ComplianceRule(id=9, content="不编造排名")]
         violations = _parse_violations(raw, rules)
         assert len(violations) == 1
         filtered = ConfidenceFilter(0.7).apply(violations)
@@ -443,11 +443,11 @@ class TestDeduplicationFilter:
 class TestRuleGrouping:
     def test_groups_correctly(self, registry: RuleRegistry):
         rules = registry.enrich([
-            ComplianceRule(id=1, content="如实告知"),       # transcript only
-            ComplianceRule(id=3, content="条款展示"),       # ocr only
-            ComplianceRule(id=4, content="全程双录"),       # mixed (transcript + vision)
-            ComplianceRule(id=5, content="不得夸大收益"),    # mixed (transcript + ocr)
-            ComplianceRule(id=12, content="禁止混淆概念"),   # mixed
+            example_rule(1),
+            example_rule(3),
+            example_rule(4),
+            example_rule(5),
+            example_rule(12),
         ])
         groups = RuleRegistry.group_by_source(rules)
         assert len(groups["transcript"]) == 1
@@ -459,7 +459,7 @@ class TestRuleGrouping:
         assert mixed_ids == {4, 5, 12}
 
     def test_double_recording_rule_declares_vision_evidence(self, registry: RuleRegistry):
-        rules = registry.enrich([ComplianceRule(id=4, content="全程双录")])
+        rules = registry.enrich([example_rule(4)])
         assert set(rules[0].evidence_sources) == {"transcript", "vision"}
 
     def test_fallback_rule_in_transcript_group(self, registry: RuleRegistry):
@@ -470,37 +470,27 @@ class TestRuleGrouping:
         assert groups["transcript"][0].id == 99
 
     def test_content_based_matching(self, registry: RuleRegistry):
-        """CSV id=1 内容为"审批报备"不应匹配内置 id=1（如实告知）。
-
-        内容匹配优先于 ID 匹配，无匹配 token 时走 fallback。
-        """
-        rules = registry.enrich([ComplianceRule(id=1, content="审批报备相关要求")])
+        """没有示例匹配词时走 fallback，而不是按 CSV 编号硬套内置规则 1。"""
+        rules = registry.enrich([ComplianceRule(id=1, content="归档编号相关要求")])
         assert len(rules) == 1
         r = rules[0]
-        # fallback: 没有任何 _MATCH_TOKENS 命中
         assert r.check_mode == "semantic"
-        assert "如实告知" not in r.description
+        assert "说明来源" not in r.description
         assert "基于规则原文" in r.description
 
     def test_csv_with_different_numbering(self, registry: RuleRegistry):
-        """模拟 CSV 编号与内置规则不一致的场景。
-
-        CSV rule_id=3 内容含"存取利息本金"应匹配内置 id=12（禁止混淆概念），
-        CSV rule_id=5 内容含"保证水平零风险"应匹配内置 id=13（禁止不当用语）。
-        """
+        """完整示例正文才套用内置元数据；上传编号保持不变，过滤仍走内置编号。"""
         rules = registry.enrich([
-            ComplianceRule(id=3, content="不得使用存取、利息、本金等概念"),
-            ComplianceRule(id=5, content="不得使用保证水平、零风险等不当用语"),
+            example_rule(12, as_id=3),
+            example_rule(13, as_id=5),
         ])
-        assert len(rules) == 2
-        # CSV id=3 -> 内置 id=12
-        assert rules[0].id == 12
+        assert [rule.id for rule in rules] == [3, 5]
         assert rules[0].check_mode == "exact"
-        assert "存取" in rules[0].keywords
-        # CSV id=5 -> 内置 id=13
-        assert rules[1].id == 13
-        assert rules[1].check_mode == "exact"
-        assert "保种水平" in rules[1].keywords
+        assert rules[0].impl_id == 12
+        assert "芬芳" in rules[0].keywords
+        assert rules[1].impl_id == 13
+        kept = ExactMatchValidator().apply([], rules[:1], "这里出现了青鸟")
+        assert kept[0].rule_id == 3
 
 
 class TestFromCustomRules:
@@ -510,11 +500,11 @@ class TestFromCustomRules:
         fields = {
             "id": 1000,
             "title": "自定义规则",
-            "content": "不得承诺保本",
+            "content": "【虚构示例】不要提到青鸟",
             "category": "forbidden_phrase",
             "check_mode": "exact",
             "evidence_sources": ["transcript"],
-            "keywords": ["保本"],
+            "keywords": ["青鸟"],
             "description": "",
             "severity_default": "high",
             "enabled": True,
@@ -528,7 +518,7 @@ class TestFromCustomRules:
         structured = RuleRegistry.from_custom_rules([self._custom()])
         assert len(structured) == 1
         r = structured[0]
-        assert (r.id, r.category, r.check_mode, r.keywords) == (1000, "forbidden_phrase", "exact", ["保本"])
+        assert (r.id, r.category, r.check_mode, r.keywords) == (1000, "forbidden_phrase", "exact", ["青鸟"])
         assert r.severity_default == "high"
 
     def test_disabled_rules_are_excluded(self):
@@ -550,14 +540,14 @@ class TestBackwardCompatibility:
         mock_client.chat = AsyncMock(
             return_value=ChatResponse(content="[]", model="test-model")
         )
-        rules = [ComplianceRule(id=1, content="如实告知")]
+        rules = [ComplianceRule(id=1, content="说明来源")]
         entries = [
             {
                 "timestamp": "00:30",
                 "timestamp_ms": 30000,
                 "end_ms": 45000,
-                "speaker": "讲师",
-                "text_corrected": "请您如实告知健康状况。",
+                "speaker": "发言人甲",
+                "text_corrected": "【虚构】这段话的来源是示例稿。",
             },
         ]
         report = await service.audit(rules, entries)
@@ -576,10 +566,10 @@ class TestBackwardCompatibility:
             "timestamp": "01:30",
             "timestamp_ms": 90000,
             "end_ms": 105000,
-            "speaker": "讲师",
-            "original_text": "利息比银行高，本金绝对安全",
-            "reason": "将保险与银行存款混淆，使用了禁止词汇'利息''本金'",
-            "reasoning": "第一步：规则12禁止使用存取、利息、本金等概念...",
+            "speaker": "发言人甲",
+            "original_text": "这里出现了青鸟",
+            "reason": "虚构示例词青鸟",
+            "reasoning": "第一步：规则 12 列出了青鸟。",
             "severity": "high",
             "confidence": 0.95,
         }])
@@ -590,14 +580,14 @@ class TestBackwardCompatibility:
                 ChatResponse(content="发现1条高风险违规。", model="test-model"),
             ]
         )
-        rules = [ComplianceRule(id=12, content="禁止混淆概念")]
+        rules = [example_rule(12)]
         entries = [
             {
                 "timestamp": "01:30",
                 "timestamp_ms": 90000,
                 "end_ms": 105000,
-                "speaker": "讲师",
-                "text_corrected": "利息比银行高，本金绝对安全",
+                "speaker": "发言人甲",
+                "text_corrected": "【虚构】这里出现了青鸟",
             },
         ]
         report = await service.audit(rules, entries)
@@ -617,12 +607,12 @@ class TestBackwardCompatibility:
         mock_client.chat = AsyncMock(return_value=ChatResponse(content="[]", model="test-model"))
 
         structured = [StructuredRule(
-            id=1000, title="自定义", content="不得承诺保本",
-            category="forbidden_phrase", check_mode="exact", keywords=["保本"],
+            id=1000, title="自定义", content="【虚构示例】不要提到青鸟",
+            category="forbidden_phrase", check_mode="exact", keywords=["青鸟"],
         )]
         entries = [{
             "timestamp": "00:30", "timestamp_ms": 30000, "end_ms": 45000,
-            "speaker": "讲师", "text_corrected": "我们的产品非常安全。",
+            "speaker": "发言人甲", "text_corrected": "【虚构】这只是一句示例。",
         }]
 
         report = await service.audit(structured, entries)
@@ -641,9 +631,9 @@ class TestVisionWiring:
             "timestamp": "01:00",
             "timestamp_ms": 60000,
             "end_ms": 60000,
-            "speaker": "讲师",
+            "speaker": "发言人甲",
             "original_text": "",
-            "reason": "画面长时间未检测到人脸，双录可能不完整",
+            "reason": "画面长时间没有主讲人，虚构示例",
             "severity": "high",
             "confidence": 0.9,
         }])
@@ -653,11 +643,11 @@ class TestVisionWiring:
                 ChatResponse(content="发现1条高风险违规。", model="test-model"),
             ]
         )
-        rules = [ComplianceRule(id=4, content="全程双录")]
+        rules = [example_rule(4)]
         entries = [
             {
                 "timestamp": "01:00", "timestamp_ms": 60000, "end_ms": 180000,
-                "speaker": "讲师", "text_corrected": "接下来给大家介绍产品细节。",
+                "speaker": "发言人甲", "text_corrected": "【虚构】下面是一段示例说明。",
             },
         ]
         visual_events = [{"event_type": "face_missing", "start_ms": 60000, "end_ms": 180000}]
@@ -675,8 +665,8 @@ class TestVisionWiring:
         self, service: ComplianceService, mock_client: MagicMock
     ):
         mock_client.chat = AsyncMock(return_value=ChatResponse(content="[]", model="test-model"))
-        rules = [ComplianceRule(id=4, content="全程双录")]
-        entries = [{"timestamp": "01:00", "timestamp_ms": 60000, "end_ms": 60000, "speaker": "讲师", "text_corrected": "x"}]
+        rules = [example_rule(4)]
+        entries = [{"timestamp": "01:00", "timestamp_ms": 60000, "end_ms": 60000, "speaker": "发言人甲", "text_corrected": "x"}]
 
         await service.audit(rules, entries, visual_events=None)
 
@@ -698,18 +688,18 @@ class TestReasoningField:
             "timestamp": "01:00",
             "timestamp_ms": 60000,
             "end_ms": 75000,
-            "speaker": "讲师",
-            "original_text": "行业第一",
-            "reason": "使用了未经核实的排名",
-            "reasoning": "第一步：规则9禁止夸大经营成果；第二步：文本中出现'行业第一'；第三步：无数据支撑的排名声明违规",
+            "speaker": "发言人甲",
+            "original_text": "虚构词",
+            "reason": "按示例规则标记",
+            "reasoning": "第一步：示例规则；第二步：文本出现虚构词；第三步：只按规则判断",
             "severity": "high",
             "confidence": 0.9,
         }])
-        rules = [ComplianceRule(id=9, content="不得夸大经营成果")]
+        rules = [ComplianceRule(id=9, content="不编造排名")]
         violations = _parse_violations(raw, rules)
         assert len(violations) == 1
         assert violations[0].reasoning is not None
-        assert "行业第一" in violations[0].reasoning
+        assert "虚构词" in violations[0].reasoning
 
     def test_reasoning_none_when_absent(self):
         """LLM 未输出 reasoning 时为 None"""
@@ -718,13 +708,13 @@ class TestReasoningField:
             "timestamp": "01:00",
             "timestamp_ms": 60000,
             "end_ms": 75000,
-            "speaker": "讲师",
-            "original_text": "行业第一",
-            "reason": "夸大",
+            "speaker": "发言人甲",
+            "original_text": "虚构词",
+            "reason": "示例",
             "severity": "high",
             "confidence": 0.9,
         }])
-        rules = [ComplianceRule(id=9, content="不得夸大经营成果")]
+        rules = [ComplianceRule(id=9, content="不编造排名")]
         violations = _parse_violations(raw, rules)
         assert violations[0].reasoning is None
 
@@ -738,8 +728,8 @@ class TestRunFilters:
     def test_full_pipeline(self, registry: RuleRegistry):
         """过滤器链：置信度过滤 -> 精确匹配验证 -> 去重 -> 证据填充"""
         rules = registry.enrich([
-            ComplianceRule(id=9, content="不得夸大经营成果"),
-            ComplianceRule(id=12, content="禁止混淆概念"),
+            ComplianceRule(id=9, content="不编造排名"),
+            example_rule(12),
         ])
         violations = [
             # 低置信度 -> 应被过滤
@@ -752,26 +742,26 @@ class TestRunFilters:
             Violation(
                 rule_id=12, rule_content="禁止混淆", reason="误报",
                 confidence=0.9, timestamp_ms=30000,
-                original_text="投保年龄8到65岁",
+                original_text="这是一句普通示例",
             ),
             # 高置信度 + 有关键词 -> 应保留
             Violation(
                 rule_id=12, rule_content="禁止混淆", reason="含有本金",
                 confidence=0.95, timestamp_ms=90000,
-                original_text="本金绝对安全",
+                original_text="这里出现了青鸟",
             ),
         ]
         result = run_filters(
             violations,
             rules=rules,
-            full_text="投保年龄8到65岁 本金绝对安全",
+            full_text="普通示例 这里出现了青鸟",
             confidence_threshold=0.7,
             dedup_window_ms=30000,
         )
         # 只应保留 rule_id=12 的真正违规
         assert len(result) == 1
         assert result[0].rule_id == 12
-        assert result[0].original_text == "本金绝对安全"
+        assert result[0].original_text == "这里出现了青鸟"
 
 
 # ------------------------------------------------------------------ #
@@ -805,7 +795,7 @@ class TestEvidenceEnricher:
     def test_vision_sourced_violation_is_enriched_from_visual_events_not_ocr(self):
         vs = [
             Violation(
-                rule_id=4, rule_content="全程双录", reason="r", confidence=0.9,
+                rule_id=4, rule_content="画面在场", reason="r", confidence=0.9,
                 timestamp_ms=65000, end_ms=65000, source="vision",
             ),
         ]
@@ -820,7 +810,7 @@ class TestEvidenceEnricher:
     def test_vision_source_without_overlapping_event_falls_back_to_nearest(self):
         vs = [
             Violation(
-                rule_id=4, rule_content="全程双录", reason="r", confidence=0.9,
+                rule_id=4, rule_content="画面在场", reason="r", confidence=0.9,
                 timestamp_ms=500000, end_ms=500000, source="vision",
             ),
         ]
@@ -845,7 +835,7 @@ def _entry(i: int, text: str) -> dict:
         "timestamp": f"00:{i:02d}",
         "timestamp_ms": i * 1000,
         "end_ms": i * 1000 + 900,
-        "speaker": "讲师",
+        "speaker": "发言人甲",
         "text_corrected": text,
     }
 

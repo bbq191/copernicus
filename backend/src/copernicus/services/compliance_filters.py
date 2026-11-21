@@ -71,7 +71,7 @@ class ExactMatchValidator:
                 validated.append(v)
                 continue
 
-            pattern = RuleRegistry.get_exact_pattern(v.rule_id)
+            pattern = RuleRegistry.get_exact_pattern(RuleRegistry.pattern_id(exact_rules[v.rule_id]))
             if pattern is None:
                 validated.append(v)
                 continue
@@ -82,7 +82,7 @@ class ExactMatchValidator:
                 validated.append(v)
             else:
                 # 正则未命中，回退拼音匹配
-                pinyin_patterns = RuleRegistry.get_pinyin_patterns(v.rule_id)
+                pinyin_patterns = RuleRegistry.get_pinyin_patterns(RuleRegistry.pattern_id(exact_rules[v.rule_id]))
                 if pinyin_patterns and self._pinyin_match(text_to_check, pinyin_patterns):
                     validated.append(v)
                 else:
@@ -105,7 +105,7 @@ class ExactMatchValidator:
             if rule_id in reported_rules:
                 continue
 
-            pattern = RuleRegistry.get_exact_pattern(rule_id)
+            pattern = RuleRegistry.get_exact_pattern(RuleRegistry.pattern_id(rule))
             if pattern is None:
                 continue
 
@@ -135,7 +135,7 @@ class ExactMatchValidator:
                 continue
 
             # 正则未命中，回退拼音扫描全文
-            pinyin_patterns = RuleRegistry.get_pinyin_patterns(rule_id)
+            pinyin_patterns = RuleRegistry.get_pinyin_patterns(RuleRegistry.pattern_id(rule))
             if not pinyin_patterns:
                 continue
             if full_text_pinyin is None:

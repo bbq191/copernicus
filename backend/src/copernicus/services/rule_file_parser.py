@@ -11,6 +11,7 @@ from collections.abc import Iterable
 
 from copernicus.exceptions import ComplianceError
 from copernicus.schemas.compliance import ComplianceRule
+from copernicus.services.rule_registry import require_unique_rule_ids
 
 _HEADER_KEYWORDS = ("必备要素", "检查", "标准", "序号", "注：")
 _SKIP_CELLS = {"合格", "不涉及", "None", ""}
@@ -54,6 +55,7 @@ def _parse_rule_rows(
             if cell and cell not in _SKIP_CELLS:
                 examples.append(f"规则{rule_id}({content[:20]}...): {cell}")
 
+    require_unique_rule_ids(rules)
     return rules, examples
 
 
@@ -94,7 +96,7 @@ def _decode_bytes(data: bytes) -> str:
 
 
 def _split_rule_id(text: str, fallback_id: int) -> tuple[int, str]:
-    """从 '4全程双录：...' 或 '10资料归档...' 中分离编号和内容。"""
+    """从「4画面在场：...」这类「编号+正文」里分离编号和内容。"""
     match = re.match(r"^(\d+)\s*(.+)", text, re.DOTALL)
     if match:
         return int(match.group(1)), match.group(2).strip()

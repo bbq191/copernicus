@@ -9,6 +9,8 @@ from copernicus.dependencies import get_rule_store, get_task_store
 from copernicus.schemas.compliance import ComplianceResponse
 from copernicus.schemas.task import TaskStatus, TaskSubmitResponse
 from copernicus.services.compliance_export import build_compliance_xlsx
+from copernicus.services.rule_file_parser import parse_rule_file
+from copernicus.services.rule_registry import require_unique_rule_ids
 from copernicus.services.rule_store import RuleStore
 from copernicus.services.task_store import TaskStore
 
@@ -48,7 +50,7 @@ async def submit_compliance_audit(
 
     **`parent_task_id`**：填写后自动从持久化层加载对应任务的
     `ocr_results.json` 作为画面文字证据；若该任务做过人脸检测，`visual_events.json`
-    会作为"全程双录"规则（id=4）的证据参与判定。
+    会作为内置示例规则 id=4（画面在场）的证据。这不是法律结论。
     结果写入该任务的 `compliance.json`。
     """
     if rules_file is None:
@@ -56,14 +58,17 @@ async def submit_compliance_audit(
             raise HTTPException(
                 status_code=422, detail="必须提供 rules_file，或将 use_rule_library 设为 true 使用规则库"
             )
-        if not any(r.enabled for r in rule_store.list_rules()):
+        enabled_rules = [rule for rule in rule_store.list_rules() if rule.enabled]
+        if not enabled_rules:
             raise HTTPException(status_code=422, detail="规则库为空或没有已启用的规则，请先在规则库中添加")
+        require_unique_rule_ids(enabled_rules)
         rules_bytes, rules_filename = b"", ""
     else:
         rules_bytes = await rules_file.read()
         if len(rules_bytes) > 2 * 1024 * 1024:
             raise HTTPException(status_code=413, detail="Rules file too large (max 2MB)")
         rules_filename = rules_file.filename or "rules.csv"
+        parse_rule_file(rules_bytes, rules_filename)
         use_rule_library = False
 
     if len(transcript.encode()) > 500 * 1024:

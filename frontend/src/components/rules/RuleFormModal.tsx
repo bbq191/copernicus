@@ -138,7 +138,7 @@ export function RuleFormModal({ initial, onClose, onSaved }: Props) {
                 className="input input-bordered input-sm"
                 value={keywordsText}
                 onChange={(e) => setKeywordsText(e.target.value)}
-                placeholder="保本、保息"
+                placeholder="青鸟、星盒"
               />
               <span className="label-text-alt text-xs text-base-content/40 mt-1">
                 自定义规则的精确匹配仅由 LLM 判断，不会像内置规则一样做正则与拼音二次校验

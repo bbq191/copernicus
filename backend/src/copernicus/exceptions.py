@@ -14,6 +14,10 @@ class ComplianceError(CopernicusError):
     """Raised when compliance audit fails."""
 
 
+class DuplicateRuleIdError(ComplianceError):
+    """同一次审核的规则编号重复。这是提交内容的问题，不是服务器内部故障。"""
+
+
 class TaskNotFoundError(CopernicusError):
     """Raised when a requested task does not exist."""
 

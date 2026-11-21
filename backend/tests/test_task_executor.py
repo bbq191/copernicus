@@ -200,8 +200,8 @@ class TestComplianceAudit:
 
         rule_store = RuleStore(tmp_path / "rules")
         rule_store.create_rule(CustomRuleCreate(
-            title="不得承诺保本", content="严禁承诺保本保息",
-            category="forbidden_phrase", check_mode="exact", keywords=["保本"],
+            title="不要提到青鸟", content="不要提到青鸟示例",
+            category="forbidden_phrase", check_mode="exact", keywords=["青鸟"],
         ))
         executor, compliance, _, _ = self._setup(rule_store=rule_store)
         monkeypatch.setattr("copernicus.services.task_executor.ComplianceResponse", MagicMock())
@@ -233,6 +233,34 @@ class TestComplianceAudit:
             await executor.compliance_audit(
                 TaskInfo("c" * 32, eval_only=True), [], b"", "", use_rule_library=True,
             )
+
+    async def test_library_mode_rejects_duplicate_ids_before_audit(self, monkeypatch, tmp_path):
+        import json
+
+        from copernicus.exceptions import DuplicateRuleIdError
+        from copernicus.schemas.compliance import CustomRuleCreate
+        from copernicus.services.rule_store import RuleStore
+
+        rule_store = RuleStore(tmp_path / "rules")
+        first = rule_store.create_rule(CustomRuleCreate(
+            title="甲", content="第一条", category="behavioral", check_mode="exact",
+        ))
+        second = rule_store.create_rule(CustomRuleCreate(
+            title="乙", content="第二条", category="behavioral", check_mode="semantic",
+        ))
+        path = tmp_path / "rules" / f"{second.id}.json"
+        saved = json.loads(path.read_text(encoding="utf-8"))
+        saved["id"] = first.id
+        path.write_text(json.dumps(saved), encoding="utf-8")
+        executor, compliance, _, _ = self._setup(rule_store=rule_store)
+        monkeypatch.setattr("copernicus.services.task_executor.ComplianceResponse", MagicMock())
+
+        with pytest.raises(DuplicateRuleIdError, match=str(first.id)):
+            await executor.compliance_audit(
+                TaskInfo("c" * 32, eval_only=True), [], b"", "", use_rule_library=True,
+            )
+        compliance.audit.assert_not_called()
+        compliance.parse_rules.assert_not_called()
 
     async def test_library_mode_with_empty_library_raises_compliance_error(self, tmp_path):
         from copernicus.exceptions import ComplianceError

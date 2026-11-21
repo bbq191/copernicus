@@ -126,6 +126,49 @@ class TestSubmitComplianceAudit:
         kwargs = mock_task_store.submit_compliance_audit.call_args.kwargs
         assert kwargs["use_rule_library"] is False  # 提供了文件，库开关不生效
 
+    def test_duplicate_csv_ids_are_422_and_do_not_submit(self, api, mock_task_store):
+        from copernicus.services.rule_registry import RuleRegistry
+
+        first = RuleRegistry.builtin_by_id(12).content
+        second = RuleRegistry.builtin_by_id(13).content
+        payload = f"77{first}\n77{second}\n".encode()
+        response = api.post(
+            "/api/v1/tasks/compliance_audit",
+            data={"transcript": _TRANSCRIPT},
+            files={"rules_file": ("rules.csv", payload, "text/csv")},
+        )
+        assert response.status_code == 422
+        assert response.status_code != 500
+        body = response.json()
+        assert body["code"] == "duplicate_rule_id"
+        assert "77" in body["detail"]
+        assert "不会自动改号" in body["detail"]
+        mock_task_store.submit_compliance_audit.assert_not_called()
+
+    def test_duplicate_library_ids_are_422_and_do_not_submit(self, api, mock_task_store, tmp_path):
+        import json
+
+        store = api.app.state.rule_store
+        first = store.create_rule(
+            CustomRuleCreate(title="甲", content="第一条", category="behavioral", check_mode="exact")
+        )
+        second = store.create_rule(
+            CustomRuleCreate(title="乙", content="第二条", category="behavioral", check_mode="semantic")
+        )
+        path = tmp_path / "rules" / f"{second.id}.json"
+        saved = json.loads(path.read_text(encoding="utf-8"))
+        saved["id"] = first.id
+        path.write_text(json.dumps(saved), encoding="utf-8")
+
+        response = api.post(
+            "/api/v1/tasks/compliance_audit",
+            data={"transcript": _TRANSCRIPT, "use_rule_library": "true"},
+        )
+        assert response.status_code == 422
+        assert response.json()["code"] == "duplicate_rule_id"
+        assert str(first.id) in response.json()["detail"]
+        mock_task_store.submit_compliance_audit.assert_not_called()
+
 
 class TestViolationIds:
     def test_ids_assigned_and_unique_even_for_same_time_and_rule(self):

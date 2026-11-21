@@ -1,38 +1,55 @@
-# 依赖与第三方许可核验（未完成）
+# 依赖与第三方许可
 
-状态：待权属确认。本次没有联网查询许可数据库，也没有把代码上传到第三方扫描服务。下表只说明仓库里能不能看到许可证文本。除字体外，都不能当成已经核验通过。
+状态：待权属确认。下表来自公开的 PyPI / npm 包元数据，没有上传本仓库源码。仓库没有项目级开源许可证，本文件不新增许可证，也不能当成发布许可。
 
-## 已在仓库中保留的许可
+版本取自当前默认分支的 `backend/uv.lock` 或前端已安装包的 `package.json`。某个锁定版本的许可证字段为空时，表中写「该版本字段为空」，并用项目当前页的 `license_expression` 作为对照，标成未在该锁定版本上核实。
+
+## 仓库内已有文本
 
 | 路径 | 结论 |
 |---|---|
-| `frontend/public/fonts/LICENSE.txt` | SIL Open Font License 1.1，保留 |
-| `frontend/public/fonts/NOTICE.md` | Noto Sans CJK 子集的署名与生成方式，保留 |
+| `frontend/public/fonts/LICENSE.txt` | SIL Open Font License 1.1 |
+| `frontend/public/fonts/NOTICE.md` | Noto Sans CJK 子集署名，保留 |
 
-仓库没有项目级开源许可证。本轮不新增。
+## Python 锁定版本
 
-## Python 直接依赖
+| 包 | 锁定版本 | 公开元数据 |
+|---|---|---|
+| fastapi | 0.143.2 | PyPI `license_expression`：MIT |
+| uvicorn | 0.54.0 | BSD-3-Clause |
+| funasr | 1.4.16 | MIT |
+| modelscope | 1.40.2 | PyPI `license_expression`：Apache-2.0 |
+| torch | 2.14.1 | PyPI `license_expression`：Apache-2.0 及 LLVM-exception、BSD、BSL-1.0、MIT |
+| torchaudio | 与 torch 同套 | 未单独打开该版本页面，标未知 |
+| ultralytics | 8.4.178 | AGPL-3.0 |
+| rapidocr | 3.10.0 | 该版本字段为空。项目当前页为 Apache-2.0，未在该版本核实 |
+| pycorrector | 1.1.4 | Apache 2.0 |
+| onnxruntime | 1.31.0 | MIT |
+| transformers | 4.57.6 | Apache-2.0 |
+| pypinyin | 0.55.0 | MIT |
+| httpx | 0.28.1 | BSD-3-Clause |
+| openpyxl | 3.1.5 | MIT |
+| scikit-learn | 1.9.1 | 该版本字段为空。项目当前页为 BSD-3-Clause，未在该版本核实 |
+| soundfile | 0.13.1 | BSD-3-Clause |
+| flashtext | 2.7 | 分类器为 MIT，`license` 字段为空 |
+| opencv-python-headless | 5.0.0.93 | 锁定版本未返回许可证字段。项目当前页写 Apache 2.0，未在 5.0.0.93 上核实 |
 
-来源：`backend/pyproject.toml`。仓库未附这些项目的许可证全文。
+模型权重（ModelScope 语音模型、纠错模型、YOLO、ChatTTS）不在版本库中，再分发许可未知。
 
-| 包 | 核验 |
-|---|---|
-| fastapi, uvicorn, python-multipart, pydantic-settings, httpx, openpyxl, python-frontmatter | 未见仓库内文本 |
-| funasr, modelscope, torch, torchaudio | 未见仓库内文本；权重另计 |
-| scikit-learn, soundfile, pycorrector, transformers | 未见仓库内文本 |
-| flashtext, rapidocr, onnxruntime, pypinyin | 未见仓库内文本 |
-| ultralytics, opencv-python-headless | 未见仓库内文本。上游常见的强 copyleft 许可尚未用版本号核对，列为阻断，不能写成已证实 |
+## 前端已安装的直接依赖
 
-开发依赖 pytest、pytest-asyncio、pytest-cov、ruff 同样未见仓库内许可证文本。
+来自本机 `frontend/node_modules/*/package.json` 的 `license` 字段，不是扫描服务的结论。
 
-## 模型标识
+| 包 | 版本 | license 字段 |
+|---|---|---|
+| react / react-dom | 19.3.0 | MIT |
+| vite | 7.3.6 | MIT |
+| vitest | 5.0.3 | MIT |
+| axios | 1.20.0 | MIT |
+| docx | 9.8.1 | MIT |
+| jspdf | 4.2.1 | MIT |
+| wavesurfer.js | 7.12.12 | BSD-3-Clause |
+| zustand | 5.0.15 | MIT |
+| typescript | 5.9.3 | Apache-2.0 |
 
-运行配置引用的模型标识包括 ModelScope 上的语音模型、HuggingFace 上的纠错模型，以及 YOLO 人脸权重和 ChatTTS 权重的约定路径。权重文件当前不在版本库中。再分发许可不明，不能随开源发布。
-
-## 前端直接依赖
-
-来源：`frontend/package.json`。锁文件未逐条核对。包括 axios、react、react-dom、vite、vitest、docx、jspdf、wavesurfer.js、zustand 等。仓库内没有这些包的许可证全文。
-
-## 使用方式
-
-在权属和上表都有书面结论之前，依赖清单只用于内部排期，不能附在对外发布说明里。
+`ultralytics` 8.4.178 的公开字段是 AGPL-3.0。这表示分发时要单独确认义务，不是“凡是 AGPL 就一律不能发布”的结论。清单没有覆盖传递依赖，也不是 SBOM。代码权属未确认之前，仍然不能把本仓库当作已经获准的开源发布。

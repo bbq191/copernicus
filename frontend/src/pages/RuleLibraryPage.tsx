@@ -50,7 +50,7 @@ export function RuleLibraryPage() {
             <ListChecks className="h-5 w-5" />
             <h1 className="text-xl font-semibold">合规规则库</h1>
             <span className="hidden sm:inline text-xs text-base-content/40">
-              跨任务复用的自定义规则，提交合规审核时可整体选用
+              跨任务复用的自定义规则。内置示例不是专业规则，正式使用请在这里配置。
             </span>
           </div>
           <button className="btn btn-primary btn-sm gap-1" onClick={() => setEditing("new")}>

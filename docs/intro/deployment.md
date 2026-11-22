@@ -11,7 +11,7 @@
 ## 一、部署后是什么样
 
 - 浏览器只访问 Nginx 的 80 端口：静态页面由 Nginx 直接提供，`/api/` 反向代理到本机回环地址的后端（外部无法直连 8000 端口）。
-- 后端是一个 systemd 服务，运行在专用低权限用户下，只有一个 worker（原因见 `backend-architecture.md`）。
+- 后端是一个 systemd 服务，运行在专用低权限用户下，只有一个 worker（原因见 `../backend-architecture.md`）。
 - 数据、代码、前端产物分放三处，方便备份与升级：
 
 | 位置 | 内容 | 备份/容量 |
@@ -32,13 +32,13 @@
 | 操作系统 | 使用 systemd 的 Linux（目标为 Rocky Linux 10） | `systemctl --version` |
 | NVIDIA 驱动 + CUDA 运行库 | ASR 与 TTS 使用 GPU；没有 GPU 可以用 `--cpu`，但速度会慢很多 | `nvidia-smi` |
 | ffmpeg | 音视频转换、抽帧、MP3 编码 | `ffmpeg -version` |
-| Python 3.12 | 推荐用 pyenv 装在**服务用户可访问**的位置 | `python3.12 --version` |
-| Node.js ≥ 20 与 npm | 构建前端（用 `--skip-frontend` 可跳过） | `node -v` |
+| Python 3.12 | 安装脚本按可执行文件查找，pyenv 只是候选之一。服务用户必须能执行它 | `python3.12 --version` |
+| Node.js ≥ 20 与 npm | 构建前端（用 `--skip-frontend` 可跳过）。CI 使用 Node 22 | `node -v` |
 | Nginx | 反向代理（用 `--no-nginx` 可跳过） | `nginx -v` |
 | Ollama 与 LLM 模型 | 本机大模型（也可改用 OpenAI 兼容的云端接口，在 `.env` 里配置 `LLM_PROVIDER`） | `ollama list` |
 | 模型文件 | ASR、人脸检测、ChatTTS 的权重，见第四节 | — |
 
-**资源建议**：显存和内存取决于所选模型与批次，不绑定某一张显卡。上传全程不把文件读入内存。磁盘按同时保留的任务数乘媒体大小估算，见 `concurrency-capacity.md`。
+**资源建议**：显存和内存取决于所选模型与批次，不绑定某一张显卡。上传全程不把文件读入内存。磁盘按同时保留的任务数乘媒体大小估算，见 `../concurrency-capacity.md`。
 
 ---
 
@@ -127,6 +127,8 @@
 | `TTS_REWRITE_ENABLED` | false | 合成前是否再调用一次模型 |
 
 **键名必须正确**：`.env` 里出现程序不认识的键会导致启动报错（而不是被忽略），升级时对照 `backend/.env.example.public`。
+
+**已有环境不要交给脚本覆盖。** 程序读的是工作目录下的 `.env`，不是公开模板，也不是已经从当前树拿掉的旧文件名。那些旧路径仍留在更早的 Git 对象里。拉取会删掉工作区里当时被跟踪的同名文件，所以要先把副本放到仓库外面。不要运行自动把旧文件写回 `.env` 的迁移。细节见 [migration.md](../generalization/migration.md)。本轮没有在真实机器上执行安装。
 
 **使用云端 LLM**：把 `LLM_PROVIDER` 设为 `openai`，并配置 `LLM_BASE_URL`、`LLM_MODEL_NAME`、`LLM_API_KEY`；此时合规审核不再卸载 ASR。
 

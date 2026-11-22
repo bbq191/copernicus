@@ -14,7 +14,7 @@
 
 生产环境中，浏览器从 Nginx 取静态页面，接口请求经 Nginx 反向代理到后端；开发时由 Vite 开发服务器（端口 3000）把 `/api` 代理到本机 8000 端口。
 
-![系统总览](../assets/system-overview.svg)
+![系统总览](assets/system-overview.svg)
 
 图中最左侧的“浏览器 / React 前端”就是本文的范围。前端只通过 `/api/v1` 下的 REST 接口与后端通信，不直接接触模型、磁盘或 ffmpeg。
 
@@ -54,7 +54,7 @@
 
 ## 二、整体分层与依赖方向
 
-![前端分层](../assets/frontend-layers.svg)
+![前端分层](assets/frontend-layers.svg)
 
 **依赖规则是“上层依赖下层，下层不反向依赖界面”**。图中主干从上到下依次是页面、组件、hooks、状态仓库、API 层，最下面是后端 REST；`utils` 和上传工具是旁路，任何层都可以按需调用。
 
@@ -216,7 +216,7 @@
 
 ## 六、关键数据流
 
-![前端关键数据流](../assets/frontend-dataflow.svg)
+![前端关键数据流](assets/frontend-dataflow.svg)
 
 图分三部分，对应下面三小节。
 
@@ -257,15 +257,15 @@ keepalive 请求使用浏览器原生 `fetch`（axios 不支持该模式），�
 
 前端没有自己的任务状态机，展示的全部是后端状态的映射。理解后端状态才能理解进度条。
 
-![任务状态流转](../assets/task-states.svg)
+![任务状态流转](assets/task-states.svg)
 
 任务从排队开始，依次经过抽帧、视觉扫描、语音识别、文本纠正、生成纪要，最后完成。音频文件跳过前两步，直接进入语音识别。合规审核和文本评估是独立的后台任务，各自有排队、处理中、完成、失败的状态，前端以同样方式轮询它们。前端类型里的 `TaskStatus` 与图中的状态一一对应。
 
-![后端处理流水线](../assets/pipeline-stages.svg)
+![后端处理流水线](assets/pipeline-stages.svg)
 
 流水线图说明各阶段做什么、对应哪个状态值。前端的步骤条只用其中会出现在状态字段里的几个状态，不展示说话人平滑、转写构建等内部步骤。
 
-![进度百分比与状态对应](../assets/progress-bands.svg)
+![进度百分比与状态对应](assets/progress-bands.svg)
 
 进度条的百分比由后端按状态和批次进度换算，前端直接显示，不自行计算。
 
@@ -479,7 +479,7 @@ Vitest 在 node 环境下运行，只匹配 `src` 下的 `*.test.ts`。目前 10
 
 ### 11.2 持续集成
 
-CI 的前端任务在 Node 22 下依次执行：`npm ci`、`tsc -b` 类型检查、`npm run lint`（ESLint，含 react-hooks 规则）、`npm test`、`npm run build`。同一个工作流里还有后端任务和部署脚本检查，不在本文范围。
+CI 的前端任务在 Node 22 下依次执行：`npm ci`、`tsc -b` 类型检查、`npm run lint`（ESLint，含 react-hooks 规则）、`npm test`、`npm run build`。同一个工作流里还有后端任务和部署脚本检查。`cbbebd3` 的这次工作流已成功。本文的链接修正没有重跑前端测试。仓库里的 `openapi.json` 仍是旧标题下的快照，没有 `duplicate_rule_id`，本轮没有重新生成：导入应用会读取工作目录里的 `.env`，并带入模型相关模块。
 
 ### 11.3 验证情况
 

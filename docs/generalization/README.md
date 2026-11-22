@@ -12,10 +12,8 @@
 | `license-inventory.md` | 直接依赖与第三方许可的未完成核验 |
 | `blockers.md` | 对外开源阻断项 |
 
-## 本轮没有做的事
+## 2026-11-22 现状指针
 
-- 不恢复旧 README，不新增开源许可证。
-- 不改写 Git 历史，不取消 `notify-afu` 工作流，不改既有任务单。
-- 规则、纪要模板和热词已在工作区换成虚构示例。权属阻断仍然有效。
-- 已跟踪环境文件只按路径移出待交付索引，不读取内容。
-- 预检和安装拒绝只覆盖符号链接、指定文件名和源码白名单，不是全量脱敏完成。
+上面几节保留当时的写法。此后虚构示例已经合入 `cbbebd3`。`e319411` 又把早期文档放回仓库。现行安装、规则和配置说明以 README、`docs/intro/`、`docs/backend-architecture.md`、`docs/third-party-integration.md` 和 `migration.md` 为准。`docs/back/`、`docs/front/`、`docs/prob/`、`docs/study/` 仍是历史材料。
+
+权属、许可和历史对象的发布阻断没有取消。本目录不把任务标成 verified，也不新增项目许可证。

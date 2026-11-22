@@ -2,7 +2,7 @@
 
 状态：待权属确认。下表来自公开的 PyPI / npm 包元数据，没有上传本仓库源码。仓库没有项目级开源许可证，本文件不新增许可证，也不能当成发布许可。
 
-版本取自当前默认分支的 `backend/uv.lock` 或前端已安装包的 `package.json`。某个锁定版本的许可证字段为空时，表中写「该版本字段为空」，并用项目当前页的 `license_expression` 作为对照，标成未在该锁定版本上核实。
+下表是此前按公开元数据记下的版本，本轮没有重新查询 PyPI 或 npm。默认分支的 CI 和 `deploy/install.sh` 使用 pip，不把 `backend/uv.lock` 或未合并分支上的 uv 流程当成已经支持的安装方式。某个版本的许可证字段为空时，表中的对照不能当成该锁定版本已经核实。
 
 ## 仓库内已有文本
 
@@ -11,7 +11,7 @@
 | `frontend/public/fonts/LICENSE.txt` | SIL Open Font License 1.1 |
 | `frontend/public/fonts/NOTICE.md` | Noto Sans CJK 子集署名，保留 |
 
-## Python 锁定版本
+## Python 此前记录版本（非本轮 pip 安装实测清单）
 
 | 包 | 锁定版本 | 公开元数据 |
 |---|---|---|

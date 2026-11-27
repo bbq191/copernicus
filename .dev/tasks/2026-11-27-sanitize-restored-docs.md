@@ -2,10 +2,10 @@
 
 - Task ID: 2026-11-27-sanitize-restored-docs
 - 负责 bot: copernicus
-- 状态: pending
+- 状态: accepted
 - 执行方: box-agent
 - 分支: feat/sanitize-restored-docs（从最新 origin/master 切出；当前 tip 为 `ab934e8b50b454b2783af5f3507c1b5579e1b32e`）
-- 更新时间: 2026-11-27T17:08+08:00
+- 更新时间: 2026-11-27T17:09:43+08:00
 - 引用: 2026-11-21-generalization-content
 
 2026-11-27：用户已确认本单并允许实装。本单不要标为 verified；完成后状态停在 done，审查栏写结论，等用户最终验收。不要改既有单 `2026-11-21-generalization-content` 的状态（仍为 blocked）。

@@ -2,10 +2,10 @@
 
 - Task ID: 2026-11-27-sanitize-restored-docs
 - 负责 bot: copernicus
-- 状态: accepted
+- 状态: done
 - 执行方: box-agent
 - 分支: feat/sanitize-restored-docs（从最新 origin/master 切出；当前 tip 为 `ab934e8b50b454b2783af5f3507c1b5579e1b32e`）
-- 更新时间: 2026-11-27T17:09:43+08:00
+- 更新时间: 2026-11-27T17:11:27+08:00
 - 引用: 2026-11-21-generalization-content
 
 2026-11-27：用户已确认本单并允许实装。本单不要标为 verified；完成后状态停在 done，审查栏写结论，等用户最终验收。不要改既有单 `2026-11-21-generalization-content` 的状态（仍为 blocked）。
@@ -63,14 +63,22 @@
 box（`box-agent`）用 `oc-exec <仓库目录> .dev/tasks/2026-11-27-sanitize-restored-docs.md --push`：状态、结果和推送由包装器处理，执行器只按「分步任务」改代码并跑验收命令。`--push` 时提交信息带 `[skip-notify]`，只发唤醒 B（不发唤醒 A）。不加 `--push` 时只在 box 本地提交，靠唤醒 B 通知。
 
 ## 结果
-<!-- 执行方填写 -->
-- 执行方 / 开始–结束时间：
-- base..head：
-- 提交：| 步骤 | 提交号 | 文件 | 说明 |
-- 测试：| 命令 | 通过 / 失败 / 未跑 | 摘要 |
-- 遇到的问题：
+- 执行方 / 开始–结束时间：box-agent（oc-exec） / 2026-11-27T17:09:43+08:00–2026-11-27T17:11:27+08:00
+- base..head：`4527948c3ccf51222c20643b3f1891cb2b5003e6..70067c3781cc63ccfd1d658bb144c0b26a8abc8c`
+- 提交：
+  | 提交号 | 说明 |
+  |---|---|
+  | 6dc6bfe | chore: 开始执行任务单 2026-11-27-sanitize-restored-docs [skip-notify] |
+  | 70067c3 | docs: 清理还原文档中的未脱敏历史材料 |
+- 改动文件：`.dev/tasks/2026-11-27-sanitize-restored-docs.md`,`docs/back/1.0/Cognitive.md` `docs/back/1.0/Compliance.md`,`docs/back/1.0/Correct.md` `docs/back/1.0/Precision.md`,`docs/back/1.1/speaker.md` `docs/prob/copernicus-backend.service`,`docs/prob/copernicus.conf` `docs/prob/deployment-centos.md`
+- 测试：包装器未代跑验收命令，由负责 bot 按任务单核对
+- 遇到的问题：无
 - 偏离：无
-- 未完成：
+- 新建文件（线索）：无
+- 未完成：无
+- 运行记录：`/home/box/oc-runs/2026-11-27-sanitize-restored-docs-20261127-170943.json`
+- 日志：`/home/box/oc-runs/2026-11-27-sanitize-restored-docs-20261127-170943.log`
+- 用时：实际运行 1.7 分钟（墙钟 104s / 实际运行 104s；超时按实际运行计）
 
 ## 审查
 <!-- 负责 bot 填写：结论、关键 path:line、测试通过与否、审查说明；长证据另放或只写路径 -->

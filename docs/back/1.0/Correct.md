@@ -39,7 +39,7 @@ def **init**(self, excel_path):
 self.processor = KeywordProcessor() # 1. 从你的 Excel 加载专业术语 # 假设 ASR 经常把 "双录" 听成 "双路"
 self.processor.add_keyword("全程双录", "全程双录") # 保护正确词
 self.processor.add_keyword("全程双路", "全程双录") # 纠正错误词
-self.processor.add_keyword("钟南山", "钟南山") # 保护人名
+self.processor.add_keyword("示例人名", "示例人名") # 保护人名
 
     def fix(self, text):
         return self.processor.replace_keywords(text)

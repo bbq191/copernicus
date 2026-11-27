@@ -74,7 +74,7 @@
 
 #### 3. 核心任务：规则库结构化 (Rule Structuring)
 
-将你的 `产说会检查汇总表.csv` 转化为 JSON 结构的 **Rule Schema**，注入到代码中，而不是作为一大段文本塞给 LLM。
+将你的 `示例检查汇总表.csv` 转化为 JSON 结构的 **Rule Schema**，注入到代码中，而不是作为一大段文本塞给 LLM。
 
 ```json
 [

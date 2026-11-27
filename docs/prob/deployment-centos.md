@@ -22,30 +22,30 @@
 
 ### 1.1 创建部署用户
 
-所有服务以专用用户 `bht_admin` 运行，避免以 root 身份长期运行进程。
+所有服务以专用用户 `copernicus` 运行，避免以 root 身份长期运行进程。
 
 以 root 身份执行：
 
 ```
-useradd -m -d /home/bht_admin -s /bin/bash bht_admin
-passwd bht_admin
-usermod -aG wheel bht_admin
+useradd -m -d /home/copernicus -s /bin/bash copernicus
+passwd copernicus
+usermod -aG wheel copernicus
 ```
 
 创建部署目录并授权：
 
 ```
 mkdir -p /opt/copernicus /data/copernicus/uploads
-chown -R bht_admin:bht_admin /opt/copernicus /data/copernicus
+chown -R copernicus:copernicus /opt/copernicus /data/copernicus
 ```
 
-后续所有安装和配置步骤均切换至 `bht_admin` 执行：
+后续所有安装和配置步骤均切换至 `copernicus` 执行：
 
 ```
-su - bht_admin
+su - copernicus
 ```
 
-> 需要 root 权限的步骤（驱动安装、防火墙、systemd 服务注册）会在各节开头单独说明，其余步骤默认以 `bht_admin` 身份运行。
+> 需要 root 权限的步骤（驱动安装、防火墙、systemd 服务注册）会在各节开头单独说明，其余步骤默认以 `copernicus` 身份运行。
 
 ### 1.2 配置软件源
 
@@ -207,7 +207,7 @@ ffmpeg -version
 
 ### 4.1 安装 pyenv
 
-以 `bht_admin` 身份执行：
+以 `copernicus` 身份执行：
 
 ```
 curl https://pyenv.run | bash
@@ -306,7 +306,7 @@ systemctl enable --now ollama
 
 #### 方式 A：有公网访问（直接拉取）
 
-以 `bht_admin` 身份执行：
+以 `copernicus` 身份执行：
 
 ```
 ollama pull qwen3:latest
@@ -342,7 +342,7 @@ chown -R ollama:ollama /usr/share/ollama/.ollama
 systemctl start ollama
 ```
 
-以 `bht_admin` 验证：
+以 `copernicus` 验证：
 
 ```
 ollama list
@@ -356,7 +356,7 @@ ollama list
 ```
 # 将 qwen3.gguf 上传到服务器，例如 /opt/models/qwen3.gguf
 
-# 以 bht_admin 执行
+# 以 copernicus 执行
 cat > /tmp/Modelfile << 'EOF'
 FROM /opt/models/qwen3.gguf
 EOF
@@ -388,7 +388,7 @@ ollama list
 
 ### 6.1 克隆代码
 
-以 `bht_admin` 身份执行：
+以 `copernicus` 身份执行：
 
 ```
 git clone <仓库地址> /opt/copernicus
@@ -616,7 +616,7 @@ EVALUATION_NUM_CTX=8192
 COMPLIANCE_NUM_CTX=8192
 
 # CORS（使用 Nginx 统一入口，同源无跨域）
-CORS_ORIGINS=["http://130.100.100.167"]
+CORS_ORIGINS=["http://example.com"]
 
 # 上传目录（生产建议绝对路径）
 UPLOAD_DIR=/data/copernicus/uploads
@@ -698,7 +698,7 @@ curl http://localhost:8000/api/v1/health
 
 ### 7.1 安装 Node.js
 
-以 `bht_admin` 身份执行：
+以 `copernicus` 身份执行：
 
 ```
 curl -o- https://raw.githubusercontent.com/nvm-sh/nvm/v0.39.7/install.sh | bash
@@ -727,7 +727,7 @@ npm run build
 
 ```
 # frontend/.env.production
-VITE_API_BASE_URL=http://130.100.100.167:8000
+VITE_API_BASE_URL=http://example.com:8000
 ```
 
 ---
@@ -750,7 +750,7 @@ dnf install -y nginx
 ```nginx
 server {
     listen 80;
-    server_name 130.100.100.167;
+    server_name example.com;
 
     # 安全响应头
     add_header X-Content-Type-Options "nosniff" always;
@@ -839,7 +839,7 @@ server {
 
 ```
 # .env 中的 CORS_ORIGINS 改为同源（通过 Nginx 统一入口）
-CORS_ORIGINS=["http://130.100.100.167"]
+CORS_ORIGINS=["http://example.com"]
 ```
 
 启动 Nginx：
@@ -865,10 +865,10 @@ Wants=ollama.service
 
 [Service]
 Type=simple
-User=bht_admin
-Group=bht_admin
+User=copernicus
+Group=copernicus
 WorkingDirectory=/opt/copernicus/backend
-Environment="PATH=/home/bht_admin/.pyenv/shims:/home/bht_admin/.pyenv/bin:/opt/copernicus/backend/.venv/bin:/usr/local/bin:/usr/bin"
+Environment="PATH=/opt/copernicus/backend/.venv/bin:/usr/local/bin:/usr/bin"
 Environment="HF_HUB_OFFLINE=1"
 Environment="MODELSCOPE_CACHE=/opt/copernicus/backend/models/funasr"
 Environment="PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True"
@@ -903,7 +903,7 @@ WantedBy=multi-user.target
 ### 9.2 启用服务
 
 ```
-# 以 bht_admin 执行
+# 以 copernicus 执行
 # 剥离所有行内注释（# 前有空白字符的部分）
 sed -i 's/[[:space:]]\+#.*$//' /opt/copernicus/backend/.env
 
@@ -946,7 +946,7 @@ journalctl -u copernicus-backend -f
 全部启动后，通过健康检查确认就绪：
 
 ```
-curl http://130.100.100.167/api/v1/health
+curl http://example.com/api/v1/health
 ```
 
 预期返回（HTTP 200，`"status": "healthy"`）：
@@ -962,7 +962,7 @@ curl http://130.100.100.167/api/v1/health
 }
 ```
 
-也可以直接访问 `http://130.100.100.167/health` 查看浏览器版健康状态页面。
+也可以直接访问 `http://example.com/health` 查看浏览器版健康状态页面。
 
 ---
 
@@ -1084,13 +1084,13 @@ which ffmpeg
 rpm -qa | grep rpmfusion
 ```
 
-### 权限错误（bht_admin 无法写入目录）
+### 权限错误（copernicus 无法写入目录）
 
 现象：后端日志出现 `PermissionError`，通常是上传目录所有权未正确设置。
 
 ```
 # 以 root 执行
-chown -R bht_admin:bht_admin /data/copernicus /opt/copernicus
+chown -R copernicus:copernicus /data/copernicus /opt/copernicus
 ```
 
 ---

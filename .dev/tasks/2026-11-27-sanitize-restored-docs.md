@@ -81,7 +81,6 @@ box（`box-agent`）用 `oc-exec <仓库目录> .dev/tasks/2026-11-27-sanitize-r
 - 用时：实际运行 1.7 分钟（墙钟 104s / 实际运行 104s；超时按实际运行计）
 
 ## 审查
-<!-- 负责 bot 填写：结论、关键 path:line、测试通过与否、审查说明；长证据另放或只写路径 -->
-- 验收：通过 / 退回（附关键证据：命令、路径:行号；长输出写路径）
-- 二审：结论、阻断 / 建议 / 线索，及采纳与否和理由（不要把二审全文抄进本栏）
-- 合并：PR 链接、合并提交号；本单不要改为 verified，状态保持 done，等待用户最终验收
+- 验收：通过。负责 bot 在 `feat/sanitize-restored-docs`（head 当时为 `70eed5e`）上复跑第 9 步 `rg`，无输出；`git diff origin/master...HEAD` 仅新增本任务单，并修改 8 个涉及文件（各文件替换与任务单口径一致：虚构文件名/`示例人名`/`示例活动`/`示例宣讲`、`example.com`、服务用户 `copernicus`、PATH 已去掉 `/home/bht_admin/.pyenv`；`/opt/copernicus` 与 `/data/copernicus` 保留）。既有单 `.dev/tasks/2026-11-21-generalization-content.md` 状态仍为 blocked；未改 `backend/`、`frontend/`、`deploy/`。提交作者/提交者均为 afu `<377810+bbq191@users.noreply.github.com>`，无 Co-Authored-By；包装器提交带 `[skip-notify]`。分支已推送到 `origin/feat/sanitize-restored-docs`。
+- 二审：（2026-11-27T17:14:02+08:00，用时 100s）。结论「建议通过」；阻断 / 建议 / 线索均为无。负责 bot 核对行号与替换内容后同意该结论，无额外阻断。
+- 合并：尚未合并。本单不要改为 verified，状态保持 done，等待用户最终验收。

@@ -86,7 +86,6 @@ box（`box-agent`）用 `oc-exec <仓库目录> .dev/tasks/2026-11-29-publicatio
 - 用时：实际运行 1.7 分钟（墙钟 104s / 实际运行 104s；超时按实际运行计）
 
 ## 审查
-<!-- 负责 bot 填写：结论、关键 path:line、测试通过与否、审查说明；长证据另放或只写路径 -->
-- 验收：
-- 二审：
-- 合并：
+- 验收：通过。负责 bot 在 `feat/publication-prep`（审查时 head `4c2039c`，base `origin/master` `a07c8e9`）上独立核对：`git diff origin/master...HEAD` 仅 6 个涉及文件；三张既有单状态仍为 blocked / blocked / verified；根目录无 `LICENSE`、`CONTRIBUTING.md`；`backend/`、`frontend/`、`deploy/` 无改动。历史路径仅用 `ls-tree` / `cat-file -e` / `rev-list` / `log --diff-filter` 核对，提交号与清单一致；oc-exec 日志未见 `git show` / `git cat-file -p`。结论文档均写明不构成发布授权；`blockers.md` 仅追加「2026-11-29 现状指针」，旧文保留。许可清单锁定版本与 `uv.lock` / `package-lock.json` 一致，抽查公开 PyPI/npm 元数据（含 `ultralytics` 8.4.178 = AGPL-3.0）与文档一致。提交作者/提交者均为 afu，无 Co-Authored-By。分支已推送到 `origin/feat/publication-prep`。本单状态为 done，未标 verified。完成不等于已获得发布授权。
+- 二审：正式二审（2026-11-29T10:37:35+08:00 Asia/Shanghai，81s，退出码 0）结论为建议通过。阻断无。建议：若将来获授权改写历史，先明确归档 `backend/asset/gpt/config.json` 的类别。线索无。负责 bot 核对引用行号属实，同意该建议（本单不执行历史改写，已将该路径登记为未核实类别）。
+- 合并：未合并；等用户最终验收。

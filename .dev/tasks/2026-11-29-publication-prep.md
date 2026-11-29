@@ -2,10 +2,10 @@
 
 - Task ID: 2026-11-29-publication-prep
 - 负责 bot: copernicus
-- 状态: pending
+- 状态: accepted
 - 执行方: box-agent
 - 分支: feat/publication-prep（从最新 origin/master 切出；写草稿时 tip 为 `a07c8e91bb3c869126362901d1a0cb8fa50e3827`，实装前再核对）
-- 更新时间: 2026-11-29T10:32:03+08:00
+- 更新时间: 2026-11-29T10:33:13+08:00
 - 引用: 2026-11-21-generalization-content、2026-11-19-generalization-readiness
 
 2026-11-29：用户已确认本单并允许实装。本单不要标为 verified；完成后状态停在 done，审查栏写结论，等用户最终验收。不要改既有单 `2026-11-21-generalization-content`、`2026-11-19-generalization-readiness` 的状态（仍为 blocked），也不要改已 verified 的 `2026-11-27-sanitize-restored-docs`。

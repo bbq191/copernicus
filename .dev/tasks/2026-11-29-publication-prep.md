@@ -2,13 +2,15 @@
 
 - Task ID: 2026-11-29-publication-prep
 - 负责 bot: copernicus
-- 状态: done
+- 状态: verified
 - 执行方: box-agent
 - 分支: feat/publication-prep（从最新 origin/master 切出；写草稿时 tip 为 `a07c8e91bb3c869126362901d1a0cb8fa50e3827`，实装前再核对）
-- 更新时间: 2026-11-29T10:34:57+08:00
+- 更新时间: 2026-11-29T10:48:51+08:00
 - 引用: 2026-11-21-generalization-content、2026-11-19-generalization-readiness
 
 2026-11-29：用户已确认本单并允许实装。本单不要标为 verified；完成后状态停在 done，审查栏写结论，等用户最终验收。不要改既有单 `2026-11-21-generalization-content`、`2026-11-19-generalization-readiness` 的状态（仍为 blocked），也不要改已 verified 的 `2026-11-27-sanitize-restored-docs`。
+
+2026-11-29：用户确认将本单标为 verified。本单状态改为 verified。未改既有单 `2026-11-21-generalization-content` 与 `2026-11-19-generalization-readiness`（仍为 blocked），也未改已 verified 的 `2026-11-27-sanitize-restored-docs`。本单标为 verified 不等于已获得发布授权。
 
 ## 需求原文
 > 用户已明确说「同意开新单开发」。新单不是功能开发，而是发布准备。2026-11-29 对 `2026-11-21-generalization-content` 的正式二审（基线 `5bff44e..a07c8e9`，HEAD `a07c8e9`）结论是不建议最终验收：技术侧（虚构示例、R1、`docs/back` 与 `docs/prob` 脱敏）已清，剩余阻断是该单既定的发布授权前提——权属、依赖再分发/AGPL 义务、历史 Git 对象的书面结论（主要依据该单及 `docs/generalization/blockers.md`）。本单只做仓库里能做、且不等于已经获得发布授权的工作：把上述书面结论写清楚，做依赖与材料许可盘点，并对敏感路径（含已从当前树删除、但仍留在历史中的对象，如 `backend/.env.prod`）做清点与处理方案。gitignore 不能当作已从历史中删除。不改仓库可见性，不新增或更换许可证，不部署，不公开发布，不改写已推送历史，不 force-push；这些若以后要做，必须另获用户明文授权。不打开或不读取真实 `.env` / 密钥。不要改既有单 `2026-11-21-generalization-content`、`2026-11-19-generalization-readiness` 的状态，也不要动已 verified 的 `2026-11-27-sanitize-restored-docs`。本单不要标 verified。
@@ -88,4 +90,4 @@ box（`box-agent`）用 `oc-exec <仓库目录> .dev/tasks/2026-11-29-publicatio
 ## 审查
 - 验收：通过。负责 bot 在 `feat/publication-prep`（审查时 head `4c2039c`，base `origin/master` `a07c8e9`）上独立核对：`git diff origin/master...HEAD` 仅 6 个涉及文件；三张既有单状态仍为 blocked / blocked / verified；根目录无 `LICENSE`、`CONTRIBUTING.md`；`backend/`、`frontend/`、`deploy/` 无改动。历史路径仅用 `ls-tree` / `cat-file -e` / `rev-list` / `log --diff-filter` 核对，提交号与清单一致；oc-exec 日志未见 `git show` / `git cat-file -p`。结论文档均写明不构成发布授权；`blockers.md` 仅追加「2026-11-29 现状指针」，旧文保留。许可清单锁定版本与 `uv.lock` / `package-lock.json` 一致，抽查公开 PyPI/npm 元数据（含 `ultralytics` 8.4.178 = AGPL-3.0）与文档一致。提交作者/提交者均为 afu，无 Co-Authored-By。分支已推送到 `origin/feat/publication-prep`。本单状态为 done，未标 verified。完成不等于已获得发布授权。
 - 二审：正式二审（2026-11-29T10:37:35+08:00 Asia/Shanghai，81s，退出码 0）结论为建议通过。阻断无。建议：若将来获授权改写历史，先明确归档 `backend/asset/gpt/config.json` 的类别。线索无。负责 bot 核对引用行号属实，同意该建议（本单不执行历史改写，已将该路径登记为未核实类别）。
-- 合并：未合并；等用户最终验收。
+- 合并：已于 2026-11-29 快进合并进 master（`a07c8e9..17ebeae`），功能分支已删除。同日用户确认将本单标为 verified。未改既有单 `2026-11-21-generalization-content` 与 `2026-11-19-generalization-readiness`（仍为 blocked），也未改已 verified 的 `2026-11-27-sanitize-restored-docs`。本单标为 verified 不等于已获得发布授权。

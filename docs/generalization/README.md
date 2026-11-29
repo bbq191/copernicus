@@ -9,7 +9,9 @@
 | 文件 | 内容 |
 |---|---|
 | `security-boundary.md` | 部署与安全边界，只写可配置项和公开默认值 |
-| `license-inventory.md` | 直接依赖与第三方许可的未完成核验 |
+| `license-inventory.md` | 直接依赖与第三方许可的公开元数据核对（2026-11-29）；不是 SBOM，也不是授权 |
+| `publication-conclusions.md` | 权属、依赖再分发/AGPL 与历史对象的书面结论；不构成发布授权 |
+| `historical-objects.md` | 敏感路径的“当前树 / 仅历史”清点与处理方案；本单未执行历史改写 |
 | `blockers.md` | 对外开源阻断项 |
 
 ## 2026-11-22 现状指针

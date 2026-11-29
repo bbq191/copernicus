@@ -2,10 +2,10 @@
 
 - Task ID: 2026-11-29-publication-prep
 - 负责 bot: copernicus
-- 状态: accepted
+- 状态: done
 - 执行方: box-agent
 - 分支: feat/publication-prep（从最新 origin/master 切出；写草稿时 tip 为 `a07c8e91bb3c869126362901d1a0cb8fa50e3827`，实装前再核对）
-- 更新时间: 2026-11-29T10:33:13+08:00
+- 更新时间: 2026-11-29T10:34:57+08:00
 - 引用: 2026-11-21-generalization-content、2026-11-19-generalization-readiness
 
 2026-11-29：用户已确认本单并允许实装。本单不要标为 verified；完成后状态停在 done，审查栏写结论，等用户最终验收。不要改既有单 `2026-11-21-generalization-content`、`2026-11-19-generalization-readiness` 的状态（仍为 blocked），也不要改已 verified 的 `2026-11-27-sanitize-restored-docs`。
@@ -68,14 +68,22 @@ box（`box-agent`）用 `oc-exec <仓库目录> .dev/tasks/2026-11-29-publicatio
 
 
 ## 结果
-<!-- 执行方填写 -->
-- 执行方 / 开始–结束时间：
-- base..head：
-- 提交：| 步骤 | 提交号 | 文件 | 说明 |
-- 测试：| 命令 | 通过 / 失败 / 未跑 | 摘要 |
-- 遇到的问题：
+- 执行方 / 开始–结束时间：box-agent（oc-exec） / 2026-11-29T10:33:13+08:00–2026-11-29T10:34:57+08:00
+- base..head：`5b7595ffd0e0728301311514cdabad9a9e361a7c..bde0a7c9e9d3b5ab88b5dc45cf1db513259bd330`
+- 提交：
+  | 提交号 | 说明 |
+  |---|---|
+  | d4b2732 | chore: 开始执行任务单 2026-11-29-publication-prep [skip-notify] |
+  | bde0a7c | docs: 写入发布前提结论、历史对象清单并核对依赖许可 |
+- 改动文件：`.dev/tasks/2026-11-29-publication-prep.md`,`docs/generalization/README.md` `docs/generalization/blockers.md`,`docs/generalization/historical-objects.md` `docs/generalization/license-inventory.md`,`docs/generalization/publication-conclusions.md`
+- 测试：包装器未代跑验收命令，由负责 bot 按任务单核对
+- 遇到的问题：无
 - 偏离：无
-- 未完成：
+- 新建文件（线索）：无
+- 未完成：无
+- 运行记录：`/home/box/oc-runs/2026-11-29-publication-prep-20261129-103313.json`
+- 日志：`/home/box/oc-runs/2026-11-29-publication-prep-20261129-103313.log`
+- 用时：实际运行 1.7 分钟（墙钟 104s / 实际运行 104s；超时按实际运行计）
 
 ## 审查
 <!-- 负责 bot 填写：结论、关键 path:line、测试通过与否、审查说明；长证据另放或只写路径 -->

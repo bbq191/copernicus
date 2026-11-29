@@ -2,13 +2,15 @@
 
 - Task ID: 2026-11-27-sanitize-restored-docs
 - 负责 bot: copernicus
-- 状态: done
+- 状态: verified
 - 执行方: box-agent
 - 分支: feat/sanitize-restored-docs（从最新 origin/master 切出；当前 tip 为 `ab934e8b50b454b2783af5f3507c1b5579e1b32e`）
-- 更新时间: 2026-11-27T17:11:27+08:00
+- 更新时间: 2026-11-29T10:09:32+08:00
 - 引用: 2026-11-21-generalization-content
 
 2026-11-27：用户已确认本单并允许实装。本单不要标为 verified；完成后状态停在 done，审查栏写结论，等用户最终验收。不要改既有单 `2026-11-21-generalization-content` 的状态（仍为 blocked）。
+
+2026-11-29：用户确认「已验证」。本单状态改为 verified。未改既有单 `2026-11-21-generalization-content` 与 `2026-11-19-generalization-readiness`（仍为 blocked）。
 
 ## 需求原文
 > 用户已明确同意继续清技术侧：只写一份独立任务单，用于清理 2026-11-22 提交 `099a3e8`「还原文档」后又出现在 master 上的未脱敏历史材料，主要是 `docs/back`（尤其 `docs/back/1.0/Compliance.md`，以及 `Cognitive.md`、`Precision.md`、`Correct.md`）中的客户清单文件名与真实姓名示例，以及 `docs/prob` 中的硬编码 IP `130.100.100.167`、系统用户 `bht_admin`、路径如 `/opt/copernicus` 与 `/home/bht_admin`。以 2026-11-27 正式二审不通过结论为依据，但以核对过的路径与行号为准；当时说明里几处行号/路径有误，不要照抄。范围不要扩到 R1（已落地）或其它非本单技术阻断。目标是清掉/替换未脱敏历史材料，不要标 verified。既有单 `2026-11-21-generalization-content` 仍因这本文档问题保持 blocked，不要改它的状态。
@@ -83,4 +85,4 @@ box（`box-agent`）用 `oc-exec <仓库目录> .dev/tasks/2026-11-27-sanitize-r
 ## 审查
 - 验收：通过。负责 bot 在 `feat/sanitize-restored-docs`（head 当时为 `70eed5e`）上复跑第 9 步 `rg`，无输出；`git diff origin/master...HEAD` 仅新增本任务单，并修改 8 个涉及文件（各文件替换与任务单口径一致：虚构文件名/`示例人名`/`示例活动`/`示例宣讲`、`example.com`、服务用户 `copernicus`、PATH 已去掉 `/home/bht_admin/.pyenv`；`/opt/copernicus` 与 `/data/copernicus` 保留）。既有单 `.dev/tasks/2026-11-21-generalization-content.md` 状态仍为 blocked；未改 `backend/`、`frontend/`、`deploy/`。提交作者/提交者均为 afu `<377810+bbq191@users.noreply.github.com>`，无 Co-Authored-By；包装器提交带 `[skip-notify]`。分支已推送到 `origin/feat/sanitize-restored-docs`。
 - 二审：（2026-11-27T17:14:02+08:00，用时 100s）。结论「建议通过」；阻断 / 建议 / 线索均为无。负责 bot 核对行号与替换内容后同意该结论，无额外阻断。
-- 合并：尚未合并。本单不要改为 verified，状态保持 done，等待用户最终验收。
+- 合并：已于 2026-11-27 快进合并进 master（`ab934e8..4eef089`），功能分支已删除。2026-11-29 用户确认「已验证」，本单状态改为 verified。未改既有单 `2026-11-21-generalization-content` 与 `2026-11-19-generalization-readiness`（仍为 blocked）。

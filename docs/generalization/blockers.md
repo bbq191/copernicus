@@ -58,5 +58,5 @@
 上面的 2026-11-21 各表、2026-11-22 与 2026-11-29 指针保持原文，不改写成一开始就是今天的状态。
 
 - 用户要求改口径：发布授权不再作为 `2026-11-19-generalization-readiness` 与 `2026-11-21-generalization-content` 的验收条件，改为单列、须另行明文授权。
-- 这两张任务单状态改为 done，不标 verified。
-- 权属、许可与历史对象的发布阻断本身未解除。书面结论见 `publication-conclusions.md`。**改口径与两单改为 done 均不构成发布授权。**
+- 这两张任务单先改为 done，不标 verified；同日用户确认后改为 verified。
+- 权属、许可与历史对象的发布阻断本身未解除。书面结论见 `publication-conclusions.md`。**改口径、两单改为 done 以及标为 verified，均不构成发布授权。**

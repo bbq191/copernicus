@@ -2,11 +2,11 @@
 
 - Task ID: 2026-11-19-generalization-readiness
 - 负责 bot: copernicus
-- 状态: blocked
+- 状态: done
 - 分支: generalization-readiness-9854
 - 基线: origin/master 455317b
 - 提交: 无。改动只在工作区，等待独立二审
-- 更新时间: 2026-11-19
+- 更新时间: 2026-12-01
 
 对外发布被权属和许可挡住。脱敏不等于授权。本单不得标为 verified。独立补丁审查不是正式二审，审查结论也不是二审通过。
 
@@ -21,11 +21,12 @@
 
 ## 验收
 
-- [ ] 代码权属、模型与素材再分发有书面授权
-- [ ] 依赖许可核验完成，强 copyleft 风险有结论
-- [ ] 已跟踪环境文件以只看路径的方式移出，并经二审
-- [ ] 业务规则与模板在授权后另案处理，不能靠本轮改动宣称已通用化
-- [ ] 二审复跑核心测试后，才允许把状态改为 verified
+- [x] 依赖许可已按公开元数据核验并写出结论（见 `docs/generalization/license-inventory.md`；清单不是法律授权）
+- [x] 已跟踪环境文件已按只看路径的方式移出当前树，历史对象仍在，处理方案见 `docs/generalization/historical-objects.md`
+- [x] 业务规则与模板已在 `2026-11-21-generalization-content` 改为虚构示例；不能因此宣称已对外通用化
+- [ ] 用户最终验收后，才把状态改为 verified
+
+「代码权属、模型与素材再分发有书面授权」不再作为本单验收项。发布、改可见性、加换许可证、部署或清理历史敏感对象，须另行明文授权。
 
 ## 本轮保留
 
@@ -51,3 +52,7 @@
 ## 阻断
 
 见 `docs/generalization/blockers.md`。公司授权、模型与素材再分发、业务规则与热词、已跟踪环境文件、历史里已删除的抓包、日志、规则表和文档二进制，都未清除历史，也未当示例。
+
+## 2026-12-01 口径指针
+
+2026-12-01：用户要求改口径。发布授权不再作为本单验收条件，改为单列、须另行明文授权。上面的阶段记录和阻断说明保留 2026-11-19 当时的写法，不改写成今天。许可核验结论、环境文件移出当前树、业务规则示例化，已由后续任务完成，分别见 `docs/generalization/license-inventory.md`、`docs/generalization/historical-objects.md` 与 `2026-11-21-generalization-content`。书面结论以已 verified 的 `2026-11-29-publication-prep` 为准。本单状态改为 done，不标 verified。改口径不等于已获得发布授权。脱敏不等于授权。

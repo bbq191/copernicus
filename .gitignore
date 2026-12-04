@@ -4,6 +4,10 @@
 !.env.example.public
 auth.json
 
+# 开发日志（run_dev.py 与 LOG_TO_FILE 写到仓库根 logs/，可能含任务信息）
+logs/
+*.log
+
 # 运行产物与客户媒体。仓库不收样例音视频。
 uploads/
 backend/uploads/

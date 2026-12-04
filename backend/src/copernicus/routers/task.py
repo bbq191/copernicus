@@ -30,6 +30,23 @@ from copernicus.utils.request import parse_hotwords
 
 _SAFE_FILENAME_RE = re.compile(r'^[A-Za-z0-9_.-]+$')
 
+# 原始媒体按上传时的后缀落盘，后缀由调用方决定。能识别但不是音视频的后缀不再按后缀推断
+# Content-Type，改按二进制流返回：否则上传一个 .html 再访问本接口，会在本站源下被浏览器当成页面执行
+_MEDIA_TYPE_PREFIXES = ("audio/", "video/")
+
+
+def _media_content_type(path: Path, default: str) -> str:
+    """音视频后缀按后缀推断类型；无法识别的后缀沿用调用方给的回退类型（与原先一致）；
+    能识别但不是音视频的后缀（如 .html、.svg）一律降为二进制流。"""
+    guessed = mimetypes.guess_type(str(path))[0]
+    if guessed is None or guessed.startswith(_MEDIA_TYPE_PREFIXES):
+        return guessed or default
+    return "application/octet-stream"
+
+
+# 下载响应统一带 nosniff，避免浏览器无视声明的类型去嗅探内容
+_DOWNLOAD_HEADERS = {"X-Content-Type-Options": "nosniff"}
+
 # 不设置 router 级 tags，各路由按逻辑层单独标注
 router = APIRouter(prefix="/api/v1")
 
@@ -450,15 +467,15 @@ async def get_task_media(
     """返回任务对应的原始上传文件（音频或视频）。
 
     优先返回视频；无视频则返回音频。生命周期清理（24 小时）后文件将不再存在，
-    此时返回 404。
+    此时返回 404。后缀不属于音视频类型时，按 `application/octet-stream` 返回。
     """
     media_path = store.get_media_path(task_id)
     if media_path is None:
         raise HTTPException(status_code=404, detail="Media file not found")
     is_video = media_path.suffix.lower() in settings.video_extensions_set
     default_mime = "video/mp4" if is_video else "audio/mpeg"
-    mime = mimetypes.guess_type(str(media_path))[0] or default_mime
-    return FileResponse(media_path, media_type=mime)
+    mime = _media_content_type(media_path, default_mime)
+    return FileResponse(media_path, media_type=mime, headers=dict(_DOWNLOAD_HEADERS))
 
 
 @router.get(
@@ -482,4 +499,4 @@ async def get_task_frame(
     if frames_path is None:
         raise HTTPException(status_code=404, detail="Frame not found")
     mime = mimetypes.guess_type(str(frames_path))[0] or "image/jpeg"
-    return FileResponse(frames_path, media_type=mime)
+    return FileResponse(frames_path, media_type=mime, headers=dict(_DOWNLOAD_HEADERS))

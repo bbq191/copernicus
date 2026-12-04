@@ -44,6 +44,8 @@ async def health(
     - `degraded`: ASR 权重已卸载（将自动重载）、LLM 暂不可达或 TTS 模型文件缺失
     - `unhealthy`: 保留值，当前不会返回
 
+    各组件的 `detail` 只描述状态，不包含模型目录等主机路径；排查时看服务日志。
+
     `vram.estimated_used_gb` 仅统计通过 ModelManager 管理的模型，Ollama 进程占用需另行查看。
     """
     # ASR：权重被卸载（如给 TTS 腾显存）是正常状态，下次转写会自动重载
@@ -63,7 +65,8 @@ async def health(
         elif settings.chattts_model_dir.exists():
             tts = ComponentStatus(status="degraded", detail="model files present, not loaded (loads on demand)")
         else:
-            tts = ComponentStatus(status="down", detail=f"model directory not found: {settings.chattts_model_dir}")
+            # 不带出目录路径：健康检查对能访问 API 的调用方开放，主机目录结构不属于接口信息
+            tts = ComponentStatus(status="down", detail="model directory not found")
 
     # Overall status
     if asr.status == "degraded" or llm.status == "down" or (tts is not None and tts.status == "down"):

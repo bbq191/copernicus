@@ -285,3 +285,79 @@ class TestRunningTasksAreProtected:
 
         assert r.status_code == 409
         assert store.get(TID_A) is running and (persistence._upload_dir / TID_A).exists()
+
+
+class TestMediaDownload:
+    """下载接口只按音视频后缀推断类型；其余后缀按二进制流返回，且一律禁止类型嗅探。"""
+
+    def test_undeclared_suffix_is_served_as_octet_stream(self, api, persistence, tmp_path):
+        source = tmp_path / "incoming.html"
+        source.write_text("<script>alert(1)</script>")
+        persistence.adopt_media(TID_A, "x.html", TID_A, source, frozenset())
+
+        response = api.get(f"/api/v1/tasks/{TID_A}/media")
+
+        assert response.status_code == 200
+        assert response.headers["content-type"] == "application/octet-stream"
+        assert response.headers["x-content-type-options"] == "nosniff"
+        assert b"alert(1)" in response.content  # 内容原样返回，只是不再被当成页面
+
+    def test_video_suffix_keeps_its_video_type(self, api, persistence, tmp_path):
+        source = tmp_path / "incoming.mp4"
+        source.write_bytes(b"\x00\x00\x00\x18ftypmp42")
+        persistence.adopt_media(TID_A, "clip.mp4", TID_A, source, Settings().video_extensions_set)
+
+        response = api.get(f"/api/v1/tasks/{TID_A}/media")
+
+        assert response.status_code == 200
+        assert response.headers["content-type"] == "video/mp4"
+        assert response.headers["x-content-type-options"] == "nosniff"
+
+    def test_audio_suffix_keeps_its_audio_type(self, api, persistence):
+        _seed(persistence, TID_A, created_at="2026-01-01T00:00:00+00:00")
+
+        response = api.get(f"/api/v1/tasks/{TID_A}/media")
+
+        assert response.status_code == 200
+        assert response.headers["content-type"].startswith("audio/")
+        assert response.headers["x-content-type-options"] == "nosniff"
+
+    def test_frame_download_disables_sniffing(self, api, persistence):
+        frames = persistence.frames_dir(TID_A)
+        (frames / "frame_0001.jpg").write_bytes(b"\xff\xd8jpeg")
+
+        response = api.get(f"/api/v1/tasks/{TID_A}/frames/frame_0001.jpg")
+
+        assert response.status_code == 200
+        assert response.headers["content-type"] == "image/jpeg"
+        assert response.headers["x-content-type-options"] == "nosniff"
+
+
+class TestDownloadIdentifiersAreStillRejected:
+    @pytest.mark.parametrize("task_id", ["Z" * 32, "short", "a" * 31, "%2e%2e"])
+    def test_bad_task_id_is_422_without_touching_the_disk(self, api, persistence, task_id):
+        response = api.get(f"/api/v1/tasks/{task_id}/media")
+        assert response.status_code == 422
+        assert response.json()["code"] == "invalid_identifier"
+        assert list(persistence._upload_dir.iterdir()) == []
+
+    @pytest.mark.parametrize(
+        ("filename", "expected"),
+        [
+            ("x/..", 404),  # 路径分隔符：到不了关键帧路由
+            ("a/b", 404),
+            ("a%2Fb", 404),
+            ("..%5Csecret.jpg", 422),  # 反斜杠能到路由，同样被白名单拒绝
+            ("frame 1.jpg", 422),  # 到了路由，但不在文件名白名单里
+            ("frame%201.jpg", 422),
+        ],
+    )
+    def test_bad_frame_name_never_escapes_the_frames_dir(self, api, persistence, filename, expected):
+        _seed(persistence, TID_A, created_at="2026-01-01T00:00:00+00:00")
+        outside = persistence.path_of(TID_A) / "secret.jpg"  # 任务目录下、frames 之外的文件
+        outside.write_bytes(b"secret")
+
+        response = api.get(f"/api/v1/tasks/{TID_A}/frames/{filename}")
+
+        assert response.status_code == expected
+        assert b"secret" not in response.content

@@ -1,4 +1,4 @@
-from unittest.mock import MagicMock
+from unittest.mock import AsyncMock, MagicMock
 
 
 class TestSubmitTranscriptEndpoint:
@@ -82,3 +82,43 @@ class TestHealthEndpoint:
         assert data["asr"]["status"] in ("ok", "degraded", "down")
         assert data["llm"]["status"] in ("ok", "down")
         assert "tasks" in data
+
+
+class TestHealthDoesNotLeakHostPaths:
+    def test_missing_tts_model_dir_is_reported_without_its_path(self, monkeypatch, tmp_path):
+        """TTS 模型目录缺失时只报告状态；目录的绝对路径只进日志，不进接口响应。"""
+        from unittest.mock import MagicMock
+
+        from fastapi import FastAPI
+        from fastapi.testclient import TestClient
+
+        from copernicus.config import settings
+        from copernicus.routers.transcription import router as transcription_router
+        from copernicus.services.model_manager import ModelManager
+
+        missing_dir = tmp_path / "models" / "chattts"  # chattts_model_dir = models_dir / "chattts"
+        monkeypatch.setattr(settings, "models_dir", tmp_path / "models")
+
+        app = FastAPI()
+        app.state.pipeline = MagicMock()
+        app.state.pipeline.asr.is_loaded.return_value = True
+        app.state.pipeline.llm_reachable = AsyncMock(return_value=True)
+        app.state.task_store = MagicMock()
+        app.state.task_store.get_task_stats.return_value = {
+            "active": 0, "completed": 0, "failed": 0, "synthesis_running": 0,
+        }
+        app.state.model_manager = MagicMock(spec=ModelManager)
+        app.state.model_manager.loaded_models = []
+        app.state.model_manager.estimated_vram_gb = 0.0
+        app.include_router(transcription_router)
+        client = TestClient(app)
+
+        data = client.get("/api/v1/health").json()
+
+        assert data["status"] == "degraded"
+        assert data["tts"]["status"] == "down"
+        detail = data["tts"]["detail"]
+        assert detail  # 仍给出可读的说明
+        assert str(missing_dir) not in detail
+        assert str(tmp_path) not in detail
+        assert "/" not in detail and "\\" not in detail

@@ -127,6 +127,17 @@ oc-exec <与 origin/master 对齐的 copernicus 仓库目录> .dev/tasks/2026-12
 - 合并：不合并。建议由负责方在任务分支上直接整理「结果」（把核对后的清单并入、去掉留痕、按 `origin/master` 写完整范围并修正依赖表述），不必仅为包装流程覆写「结果」再开一轮完整施工。若需一并修本轮建议的代码项，再开返工。
 
 ## 返工史
+### 2026-12-04 第三轮待施工（用户已确认）
+用户已确认本轮同时整理「结果」，并修上一轮审查栏中建议的代码项。包装流程仍会覆写「结果」栏，完整清单、依赖表与测试证据可先写在旁侧节，不要指望「结果」栏能保住；「结果」将在包装结束后另行整理。不要改「审查」栏，不要把状态写成 verified，不要合并。
+
+本轮必须修并补测试：
+1. 音视频表单上传在多部分落盘前限流。`POST /api/v1/tasks/standard_minutes` 与 `POST /api/v1/tasks/transcript`（`backend/src/copernicus/routers/task.py`）须纳入与现有合规/评估路由相同的请求体上限机制（`body_limited` / `BodySizeLimitedRoute`）。注意：`main.py` 若直接 include 带自定义 route class 的 router，不要改成嵌套 include（会丢掉自定义 route class）。现有 `compliance.py` / `evaluation.py` 的做法可参考。不要改 Nginx 模板、部署脚本或 CI。
+2. 加强 XLSX 解压预检。现有预检只把 zip 中央目录里的 `ZipInfo.file_size` 加总，该字段可被伪造，不能单独当作解压上限。要做成不可只靠中央目录声明值绕过的防护（例如在实际读取/解压时累计并封顶，或同时约束压缩前/后大小并在解压路径上强制执行）。若使用 `defusedxml`，必须在 `pyproject.toml` 里声明依赖，不能只在代码里 import。补能说明「中央目录虚报过大解压尺寸会被拒绝」的测试。
+3. `query_upload` 拒绝 `total_size <= 0`。现在只拒绝 `total_size > settings.max_upload_size_bytes`。非正数应拒绝（4xx，与现有错误风格一致）。补测试。
+4. `get_frame_path` 改用 `persistence.is_managed_file()`。现在只用 `is_file()`，指向上传目录外的符号链接若目标是文件可能通过。改为托管校验，使目录外文件（含符号链接）不能被当成关键帧读出。补测试（含 symlink 逃逸用例，若测试环境允许）。
+
+不要顺手加认证、收紧 `callback_url`、改置信度策略、动文档任务单、改写历史、合并 `chore/uv`、改 CORS、改部署脚本或 CI。清单里可以提到部署/CI 锁文件脱节、Nginx `/api/v1/tasks/` 体积极限、CORS credentials 组合，但未确认前不改那些代码。任务单与提交说明中不要写开发工具名、模型名、主机日志或运行记录的绝对路径。
+
 ### 2026-12-04 第二轮（用量限额中断后）
 - 验收：退回。本轮返工在施工中途因既定施工通道的时段用量限额中断，任务单状态为 blocked。负责方在施工工作树上独立核对：导入 `copernicus.main` 因 `copernicus.body_limit` 中不存在 `limit_route_body` 而失败（`compliance.py` 第 12 行）；`cd backend && uv run --extra dev ruff check src tests` 通过；`uv run --extra dev pytest -q --collect-only` 在收集阶段出现 4 个导入错误后中断（`test_body_limit.py`、`test_compliance_router.py`、`test_evaluation_router.py`、`test_example_rules.py`），466 tests collected, 4 errors。`git check-ignore -v logs/dummy.log` 命中 `.gitignore:8`；`git ls-files -- 'logs/' '**/logs/**'` 为空；`git merge-base --is-ancestor origin/chore/uv HEAD` 为否，`origin/master` 是本分支祖先。未读取真实环境文件。本轮必跑的 pytest 未能完整执行。任务单「结果」仍不满足验收标准，不能验收通过。
 - 二审：阻断，置信度高。成立并全部采纳的阻断：1）`body_limit` 模块被 `compliance.py`、`evaluation.py` 与 `test_body_limit.py` 导入并调用 `limit_route_body`，但该符号未定义，后端应用与测试在导入阶段即失败；2）`_mark_failed` 只对内存中的 `task.error` 做了路径脱敏，落盘 `save_failure` 仍写入原始错误文本，重启或淘汰后从 `failure.json` 恢复时仍可能经接口带出主机路径；3）本轮新增的路径脱敏与上传目录边界校验（`is_managed_file` / `get_media_path`）缺少单元测试；4）「结果」仍是中断摘要，缺失审核清单、依赖升级前后版本与公开公告标识、必跑测试证据，以及未读取真实环境文件的声明；`base..head` 与文件列表只反映本轮中断区间而非相对 `origin/master` 的完整改动，并再次写入开发工具名、模型名和本机运行记录/日志绝对路径。建议项中，路径脱敏正则会误伤普通斜杠文本、也可能漏掉 `file://` 形式，读取历史失败记录时应兜底脱敏；分片上传改用限流读取后缺少声明长度预检，且在校验会话之前就可能先读入最多 64 MB；规则解析对部分解压或类型异常仍可能返回 500，XLSX 解压放大未设防；其余下载与内部 500 出口仍可能带出路径。上述建议采纳为下次返工的代码项，或继续写入审核清单。`uv.lock` 与部署/CI 走 `pip install -e .` 的脱节、Nginx 对 `/api/v1/tasks/` 的超大请求体上限、CORS 凭据组合，仍只写入清单，未确认前不改部署脚本或 CI。线索：写单时已有的执行方标识，以及历史中的环境路径、`chore/uv`、滞后的 `openapi.json`，不是本轮新增，不要借此改写历史或扩大到文档单。`uv.lock` 中一并升级的传递依赖是否都对应公开安全公告，下次补结果时需逐项核对。中断原因是施工通道时段用量限额，不是规格不足；半成品已推到任务分支，下次返工须先补齐缺失符号并使测试可运行，再补全并清理「结果」。

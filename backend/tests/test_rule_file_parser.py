@@ -1,8 +1,10 @@
 """rule_file_parser：合规规则 CSV/XLSX 解析（从 compliance.py 抽出）。"""
 
+import io
+
 import pytest
 
-from copernicus.exceptions import ComplianceError, DuplicateRuleIdError
+from copernicus.exceptions import ComplianceError, DuplicateRuleIdError, RuleFileTooLargeError
 from copernicus.services.rule_file_parser import parse_rule_file
 from copernicus.services.rule_registry import RuleRegistry
 
@@ -66,3 +68,60 @@ class TestFilenameDispatch:
         # 走 xlsx 分支则会在 openpyxl 加载阶段报错——借此确认按扩展名分发正确。
         with pytest.raises(Exception):
             parse_rule_file(b"not a real xlsx", "rules.xlsx")
+
+
+def _zip_with(name: str, payload: bytes) -> bytes:
+    import io
+    import zipfile
+
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr(name, payload)
+    return buf.getvalue()
+
+
+class TestXlsxExpansionLimit:
+    """解压上限按实际解压出来的字节算；压缩包中央目录里声明的大小不可信。"""
+
+    def test_real_workbook_still_parses(self):
+        from openpyxl import Workbook
+
+        wb = Workbook()
+        ws = wb.active
+        ws.append(["序号", "必备要素", "检查结果"])
+        ws.append(["1不要提到青鸟示例", "合格", "实际话术示例"])
+        buf = io.BytesIO()
+        wb.save(buf)
+
+        rules, examples = parse_rule_file(buf.getvalue(), "rules.xlsx")
+
+        assert [r.content for r in rules] == ["不要提到青鸟示例"]
+        assert examples == ["规则1(不要提到青鸟示例...): 实际话术示例"]
+
+    def test_expansion_over_the_limit_is_rejected_by_the_parser_itself(self, monkeypatch):
+        from copernicus.services import rule_file_parser
+
+        monkeypatch.setattr(rule_file_parser, "MAX_XLSX_UNPACKED_BYTES", 64 * 1024)
+        packed = _zip_with("xl/worksheets/sheet1.xml", b"\x00" * (1024 * 1024))
+        assert len(packed) < 64 * 1024
+
+        with pytest.raises(RuleFileTooLargeError):
+            parse_rule_file(packed, "rules.xlsx")
+
+    def test_undersized_directory_entry_does_not_hide_an_oversized_expansion(self, monkeypatch):
+        import struct
+        import zipfile
+
+        from copernicus.services import rule_file_parser
+
+        monkeypatch.setattr(rule_file_parser, "MAX_XLSX_UNPACKED_BYTES", 64 * 1024)
+        packed = _zip_with("xl/worksheets/sheet1.xml", b"\x00" * (1024 * 1024))
+        start = packed.rfind(b"PK\x01\x02")
+        header = bytearray(packed[start:])
+        struct.pack_into("<I", header, 24, 1)  # 把声明的解压后大小改成 1 字节
+        forged = packed[:start] + bytes(header)
+        with zipfile.ZipFile(io.BytesIO(forged)) as archive:
+            assert archive.infolist()[0].file_size == 1
+
+        with pytest.raises(zipfile.BadZipFile):  # 声明值与实际内容对不上，压缩包按损坏处理
+            parse_rule_file(forged, "rules.xlsx")

@@ -7,14 +7,20 @@
 import csv
 import io
 import re
+import zipfile
 from collections.abc import Iterable
 
-from copernicus.exceptions import ComplianceError
+from copernicus.exceptions import ComplianceError, RuleFileTooLargeError
 from copernicus.schemas.compliance import ComplianceRule
 from copernicus.services.rule_registry import require_unique_rule_ids
 
 _HEADER_KEYWORDS = ("必备要素", "检查", "标准", "序号", "注：")
 _SKIP_CELLS = {"合格", "不涉及", "None", ""}
+
+# XLSX 是压缩包：限制解压后的总大小，避免很小的文件在内存里展开成很大的量。
+# 提交预检与后台审核都经过 parse_rule_file，所以上限放在这里强制执行
+MAX_XLSX_UNPACKED_BYTES = 64 * 1024 * 1024
+_INFLATE_CHUNK_BYTES = 1024 * 1024
 
 
 def parse_rule_file(file_bytes: bytes, filename: str) -> tuple[list[ComplianceRule], list[str]]:
@@ -66,6 +72,33 @@ def _parse_csv(file_bytes: bytes) -> tuple[list[ComplianceRule], list[str]]:
     return _parse_rule_rows(rows)
 
 
+def _reinflate_with_limit(data: bytes, max_bytes: int) -> io.BytesIO:
+    """按实际解压出来的字节数封顶，再把内容重新打成一个不压缩的包交给解析器。
+
+    压缩包中央目录里声明的解压后大小可以随意填写，不能当作上限：这里逐项真实解压并累计，
+    超过 ``max_bytes`` 立即停止。之后解析器只读得到这份重新打出来的内容，
+    读到的字节数不会多于已经累计的量。
+    """
+    total = 0
+    rebuilt = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(data)) as source, zipfile.ZipFile(
+        rebuilt, "w", zipfile.ZIP_STORED
+    ) as packed:
+        for info in source.infolist():
+            if info.is_dir():
+                continue
+            with source.open(info) as src, packed.open(info.filename, "w", force_zip64=True) as dst:
+                while True:
+                    chunk = src.read(min(_INFLATE_CHUNK_BYTES, max_bytes - total + 1))
+                    if not chunk:
+                        break
+                    total += len(chunk)
+                    if total > max_bytes:
+                        raise RuleFileTooLargeError("规则文件解压后超过大小上限")
+                    dst.write(chunk)
+    return rebuilt
+
+
 def _parse_xlsx(file_bytes: bytes) -> tuple[list[ComplianceRule], list[str]]:
     """解析 XLSX 文件。"""
     try:
@@ -73,7 +106,8 @@ def _parse_xlsx(file_bytes: bytes) -> tuple[list[ComplianceRule], list[str]]:
     except ImportError as e:
         raise ComplianceError("解析 XLSX 需要 openpyxl 库") from e
 
-    wb = openpyxl.load_workbook(io.BytesIO(file_bytes), data_only=True)
+    content = _reinflate_with_limit(file_bytes, MAX_XLSX_UNPACKED_BYTES)
+    wb = openpyxl.load_workbook(content, data_only=True)
     if not wb.sheetnames:
         raise ComplianceError("XLSX 文件没有工作表")
     ws = wb[wb.sheetnames[0]]

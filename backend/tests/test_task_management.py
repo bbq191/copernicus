@@ -6,6 +6,7 @@ from fastapi.testclient import TestClient
 
 from copernicus.config import Settings
 from copernicus.error_handlers import register_error_handlers
+from copernicus.routers.task import limited_router as task_limited_router
 from copernicus.routers.task import router as task_router
 from copernicus.schemas.task import TaskStatus
 from copernicus.schemas.transcription import TranscriptEntrySchema, TranscriptResponse
@@ -78,6 +79,7 @@ def api(store) -> TestClient:
     app = FastAPI()
     app.state.task_store = store
     app.include_router(task_router)
+    app.include_router(task_limited_router)
     register_error_handlers(app)
     return TestClient(app)
 
@@ -331,6 +333,49 @@ class TestMediaDownload:
         assert response.status_code == 200
         assert response.headers["content-type"] == "image/jpeg"
         assert response.headers["x-content-type-options"] == "nosniff"
+
+
+class TestFrameDownloadStaysInsideUploadDir:
+    """关键帧按解析后的真实路径判断：指向上传目录之外的符号链接不能被当成关键帧读出。"""
+
+    def test_symlink_to_a_file_outside_is_not_served(self, api, persistence, tmp_path_factory):
+        outside = tmp_path_factory.mktemp("elsewhere") / "secret.jpg"
+        outside.write_bytes(b"secret")
+        frames = persistence.frames_dir(TID_A)
+        (frames / "frame_0001.jpg").symlink_to(outside)
+
+        response = api.get(f"/api/v1/tasks/{TID_A}/frames/frame_0001.jpg")
+
+        assert response.status_code == 404
+        assert b"secret" not in response.content
+        assert api.app.state.task_store.get_frame_path(TID_A, "frame_0001.jpg") is None
+
+    def test_symlink_to_a_directory_outside_is_not_served(self, api, persistence, tmp_path_factory):
+        outside_dir = tmp_path_factory.mktemp("elsewhere")
+        (outside_dir / "secret.jpg").write_bytes(b"secret")
+        link = persistence.task_dir(TID_A) / "linked"
+        link.symlink_to(outside_dir, target_is_directory=True)
+        (persistence.frames_dir(TID_A) / "frame_0001.jpg").symlink_to(link / "secret.jpg")
+
+        response = api.get(f"/api/v1/tasks/{TID_A}/frames/frame_0001.jpg")
+
+        assert response.status_code == 404
+        assert b"secret" not in response.content
+
+    def test_symlink_to_a_file_inside_the_upload_dir_is_served(self, api, persistence):
+        real = persistence.task_dir(TID_A) / "original.jpg"
+        real.write_bytes(b"\xff\xd8jpeg")
+        (persistence.frames_dir(TID_A) / "frame_0001.jpg").symlink_to(real)
+
+        response = api.get(f"/api/v1/tasks/{TID_A}/frames/frame_0001.jpg")
+
+        assert response.status_code == 200
+        assert response.content == b"\xff\xd8jpeg"
+
+    def test_frame_replaced_by_a_directory_is_not_found(self, api, persistence):
+        (persistence.frames_dir(TID_A) / "frame_0002.jpg").mkdir()
+
+        assert api.get(f"/api/v1/tasks/{TID_A}/frames/frame_0002.jpg").status_code == 404
 
 
 class TestDownloadIdentifiersAreStillRejected:

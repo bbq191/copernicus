@@ -47,6 +47,8 @@ async def query_upload(
     时将在转写完成后额外执行关键帧 OCR 和人脸检测。`callback_url`（必须以
     `http://` 或 `https://` 开头）在任务完成/失败时回调一次，语义同 3.1。
     """
+    if total_size <= 0:
+        raise HTTPException(status_code=422, detail="total_size 必须是正整数")
     if total_size > settings.max_upload_size_bytes:
         raise HTTPException(status_code=413, detail="File too large")
     try:

@@ -5,6 +5,8 @@ FastAPI 的表单接口在端点函数执行之前，multipart 解析器就已�
 先看声明长度，再对流式请求体边收边计数，超过上限立即以 413 结束，剩余部分不再读取。
 """
 
+from collections.abc import Callable
+
 from fastapi import HTTPException, Request, Response
 from fastapi.routing import APIRoute
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -32,13 +34,15 @@ def _declared_length(request: Request) -> int | None:
 class BodySizeLimitedRoute(APIRoute):
     """请求体不超过 ``max_body_bytes`` 的路由，超过时返回 413，端点函数不会执行。"""
 
-    max_body_bytes: int
+    max_body_bytes: int | Callable[[], int]
 
     def get_route_handler(self):
-        max_bytes = self.max_body_bytes
+        # 上限可在每次请求时再取：由运行配置决定的限额能在测试里调整，不必重建路由
+        resolve_limit = self.max_body_bytes
         original = super().get_route_handler()
 
         async def limited(request: Request) -> Response:
+            max_bytes = resolve_limit()
             declared = _declared_length(request)
             if declared is not None and declared > max_bytes:
                 raise _too_large(max_bytes)
@@ -73,9 +77,14 @@ class BodySizeLimitedRoute(APIRoute):
         return limited
 
 
-def body_limited(max_bytes: int) -> type[BodySizeLimitedRoute]:
-    """生成请求体上限为 ``max_bytes`` 的路由类，作为 ``APIRouter(route_class=...)`` 使用。"""
-    return type("BodySizeLimitedRoute", (BodySizeLimitedRoute,), {"max_body_bytes": max_bytes})
+def body_limited(max_bytes: int | Callable[[], int]) -> type[BodySizeLimitedRoute]:
+    """生成请求体上限为 ``max_bytes`` 的路由类，作为 ``APIRouter(route_class=...)`` 使用。
+
+    ``max_bytes`` 也可以给一个每次请求时调用的函数。
+    """
+    # 一律存成每次请求时调用的函数，并用 staticmethod 包一层：否则经实例访问时会被当成方法绑定上 self
+    limit = max_bytes if callable(max_bytes) else (lambda: max_bytes)
+    return type("BodySizeLimitedRoute", (BodySizeLimitedRoute,), {"max_body_bytes": staticmethod(limit)})
 
 
 async def read_body_limited(request: Request, max_bytes: int) -> bytes:

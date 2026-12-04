@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 from copernicus.config import Settings
 from copernicus.error_handlers import register_error_handlers
 from copernicus.exceptions import QueueFullError, TaskBusyError, TaskNotFoundError
+from copernicus.routers.task import limited_router as task_limited_router
 from copernicus.routers.task import router as task_router
 from copernicus.schemas.task import TaskStatus
 from copernicus.services.persistence import PersistenceService
@@ -71,6 +72,7 @@ class TestCapacity:
         app = FastAPI()
         app.state.task_store = store
         app.include_router(task_router)
+        app.include_router(task_limited_router)
         register_error_handlers(app)
 
         r = TestClient(app).post(

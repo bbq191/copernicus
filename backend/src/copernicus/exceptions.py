@@ -18,6 +18,10 @@ class DuplicateRuleIdError(ComplianceError):
     """同一次审核的规则编号重复。这是提交内容的问题，不是服务器内部故障。"""
 
 
+class RuleFileTooLargeError(ComplianceError):
+    """规则文件解压后超过大小上限。这是提交内容的问题，不是服务器内部故障。"""
+
+
 class TaskNotFoundError(CopernicusError):
     """Raised when a requested task does not exist."""
 

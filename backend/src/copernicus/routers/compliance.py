@@ -1,7 +1,5 @@
-import io
 import json
 import logging
-import zipfile
 from collections import Counter
 from typing import Literal
 
@@ -10,7 +8,7 @@ from pydantic import BaseModel, Field, model_validator
 
 from copernicus.body_limit import body_limited
 from copernicus.dependencies import get_rule_store, get_task_store
-from copernicus.exceptions import DuplicateRuleIdError
+from copernicus.exceptions import DuplicateRuleIdError, RuleFileTooLargeError
 from copernicus.schemas.compliance import ComplianceResponse
 from copernicus.schemas.task import TaskStatus, TaskSubmitResponse
 from copernicus.services.compliance_export import build_compliance_xlsx
@@ -35,22 +33,6 @@ limited_router = APIRouter(
     tags=["高阶 AI"],
     route_class=body_limited(_MAX_RULES_FILE_BYTES + _MAX_TRANSCRIPT_BYTES + _MULTIPART_OVERHEAD_BYTES),
 )
-
-# XLSX 是压缩包：限制解压后的总大小，避免很小的文件在内存里展开成很大的量
-_MAX_XLSX_UNPACKED_BYTES = 64 * 1024 * 1024
-
-
-def _reject_oversized_xlsx_expansion(filename: str, data: bytes) -> None:
-    """解压后总量超过上限的 XLSX 直接拒绝；不是合法压缩包的交给后续解析报 422。"""
-    if not filename.lower().endswith((".xlsx", ".xls")):
-        return
-    try:
-        with zipfile.ZipFile(io.BytesIO(data)) as archive:
-            unpacked = sum(info.file_size for info in archive.infolist())
-    except zipfile.BadZipFile:
-        return
-    if unpacked > _MAX_XLSX_UNPACKED_BYTES:
-        raise HTTPException(status_code=413, detail="Rules file expands too large when unpacked")
 
 
 @limited_router.post(
@@ -108,11 +90,11 @@ async def submit_compliance_audit(
         if len(rules_bytes) > _MAX_RULES_FILE_BYTES:
             raise HTTPException(status_code=413, detail="Rules file too large (max 2MB)")
         rules_filename = rules_file.filename or "rules.csv"
-        _reject_oversized_xlsx_expansion(rules_filename, rules_bytes)
         try:
+            # XLSX 解压后的大小上限在解析函数里按真实解压字节数强制执行，这里不另做预检
             parse_rule_file(rules_bytes, rules_filename)
-        except DuplicateRuleIdError:
-            raise  # 有专属的 422 映射（code=duplicate_rule_id），不要并进通用的解析失败
+        except (DuplicateRuleIdError, RuleFileTooLargeError):
+            raise  # 各有专属的 422 / 413 响应，不要并进通用的解析失败
         except Exception as e:
             # 解析只取决于调用方给的文件内容，解析器对损坏文件抛出的异常类型很分散
             # （编码、XML、超长数字、工作簿结构等），一律按“文件内容有问题”返回 422，不算服务端故障
@@ -129,9 +111,14 @@ async def submit_compliance_audit(
             raise ValueError("transcript must be a JSON array")
     except (json.JSONDecodeError, ValueError) as e:
         raise HTTPException(status_code=422, detail=f"Invalid transcript JSON: {e}")
+    except RecursionError:
+        # 嵌套层级过深的 JSON 会让标准库解码器递归溢出，同样是提交内容的问题
+        raise HTTPException(status_code=422, detail="Transcript JSON is nested too deeply")
 
     if not entries:
         raise HTTPException(status_code=422, detail="Transcript entries must not be empty")
+    if not all(isinstance(entry, dict) for entry in entries):
+        raise HTTPException(status_code=422, detail="Transcript entries must all be JSON objects")
 
     task_id = store.submit_compliance_audit(
         transcript_entries=entries,

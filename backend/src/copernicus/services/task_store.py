@@ -140,10 +140,13 @@ class TaskStore:
         return None
 
     def get_frame_path(self, task_id: str, filename: str) -> Path | None:
-        """返回视觉扫描关键帧文件路径；不存在则返回 None。"""
+        """返回视觉扫描关键帧文件路径；不存在或不是上传目录内的普通文件时返回 None。
+
+        只用 is_file() 判断不够：关键帧如果是符号链接，指向目录外的普通文件也能通过。
+        这里与媒体下载一样按解析后的真实路径判断。
+        """
         frame_path = self._persistence.path_of(task_id) / "frames" / filename
-        # is_file 而不是 exists：filename 允许包含 "."，".." 会命中目录
-        return frame_path if frame_path.is_file() else None
+        return frame_path if self._persistence.is_managed_file(frame_path) else None
 
     def get_task_stats(self) -> dict[str, int]:
         """返回任务队列统计：active / completed / failed / synthesis_running。"""

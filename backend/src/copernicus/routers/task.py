@@ -7,6 +7,7 @@ from typing import Literal, NamedTuple
 from fastapi import APIRouter, Depends, UploadFile, File, Form, HTTPException, Query
 from fastapi.responses import FileResponse
 
+from copernicus.body_limit import body_limited
 from copernicus.config import settings
 from copernicus.dependencies import get_task_store
 from copernicus.exceptions import FileTooLargeError
@@ -49,6 +50,19 @@ _DOWNLOAD_HEADERS = {"X-Content-Type-Options": "nosniff"}
 
 # 不设置 router 级 tags，各路由按逻辑层单独标注
 router = APIRouter(prefix="/api/v1")
+
+# multipart 的边界、热词、回调地址等字段开销很小，留 64 KB 余量
+_MULTIPART_OVERHEAD_BYTES = 64 * 1024
+
+
+def _upload_body_limit() -> int:
+    """音视频表单上传的请求体上限：跟随配置的上传大小限额，每次请求时读取。"""
+    return settings.max_upload_size_bytes + _MULTIPART_OVERHEAD_BYTES
+
+
+# 音视频表单入口的请求体上限要在路由层拦：multipart 解析会把整个请求体先收完再进端点。
+# 这个 router 需由应用直接 include：嵌在 router 里再被 include 时，自定义路由类不会生效
+limited_router = APIRouter(prefix="/api/v1", route_class=body_limited(_upload_body_limit))
 
 
 class _UploadResult(NamedTuple):
@@ -111,7 +125,7 @@ def _validate_callback_url(callback_url: str | None) -> str | None:
     return callback_url or None
 
 
-@router.post(
+@limited_router.post(
     "/tasks/standard_minutes",
     response_model=TaskSubmitResponse,
     status_code=202,
@@ -152,7 +166,7 @@ async def submit_standard_minutes_task(
     return TaskSubmitResponse(task_id=task_id, status=TaskStatus.PENDING)
 
 
-@router.post(
+@limited_router.post(
     "/tasks/transcript",
     response_model=TaskSubmitResponse,
     status_code=202,

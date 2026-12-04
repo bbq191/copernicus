@@ -112,6 +112,16 @@ class TestChunkedUpload:
         r = client.get("/api/v1/uploads/not-a-hash", params={"filename": "a.wav", "total_size": 1})
         assert r.status_code == 422
 
+    @pytest.mark.parametrize("total_size", [0, -1, -100])
+    def test_non_positive_total_size_is_rejected_without_creating_a_session(self, env, total_size):
+        client, _, sessions, _ = env
+
+        r = _open(client, total=total_size)
+
+        assert r.status_code == 422
+        assert "正整数" in r.json()["detail"]
+        assert sessions.get_session(FILE_HASH) is None
+
     def test_new_session_rejected_when_queue_full(self, env):
         from copernicus.exceptions import QueueFullError
 

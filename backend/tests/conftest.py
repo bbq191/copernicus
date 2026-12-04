@@ -49,6 +49,7 @@ def test_app(mock_pipeline: MagicMock, mock_task_store: MagicMock):
     """Create a test FastAPI app with mocked dependencies."""
     from fastapi import FastAPI
     from copernicus.routers.transcription import router as transcription_router
+    from copernicus.routers.task import limited_router as task_limited_router
     from copernicus.routers.task import router as task_router
 
     app = FastAPI()
@@ -56,6 +57,7 @@ def test_app(mock_pipeline: MagicMock, mock_task_store: MagicMock):
     app.state.task_store = mock_task_store
     app.include_router(transcription_router)
     app.include_router(task_router)
+    app.include_router(task_limited_router)
     return app
 
 

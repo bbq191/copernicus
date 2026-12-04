@@ -247,6 +247,7 @@ app.add_middleware(HttpMetricsMiddleware)  # 最外层：统计包含中间件�
 
 app.include_router(transcription.router)
 app.include_router(task.router)
+app.include_router(task.limited_router)
 app.include_router(upload.router)
 app.include_router(evaluation.router)
 app.include_router(evaluation.limited_router)

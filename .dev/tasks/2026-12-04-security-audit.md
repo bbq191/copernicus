@@ -5,7 +5,7 @@
 - 状态: done
 - 执行方: box-agent
 - 分支: feat/security-audit（从最新 origin/master 切出）
-- 更新时间: 2026-12-04T22:52:27+08:00
+- 更新时间: 2026-12-05T00:30:57+08:00
 - 引用: 无
 
 ## 需求原文
@@ -212,16 +212,22 @@ oc-exec <与 origin/master 对齐的 copernicus 仓库目录> .dev/tasks/2026-12
 整理「结果」时复核：
 - `git check-ignore -v logs/dummy.log` 命中 `.gitignore:8`；`git ls-files -- 'logs/' '**/logs/**'` 为空。
 - `git merge-base --is-ancestor origin/master HEAD` 成立；`origin/chore/uv` 不是本分支祖先。
-- 标识符与路径约束：`tests/test_identifiers.py`、`tests/test_task_management.py`、`tests/test_upload_router.py` 继续覆盖非法任务号、哈希、关键帧文件名被拒绝且不触达上传目录之外；本轮新增 `TestFrameDownloadStaysInsideUploadDir`、`TestMediaFormBodyLimit`、`TestXlsxExpansionLimit`，以及 `query_upload` 对非正 `total_size` 的拒绝用例。既有 `TestMediaDownloadStaysInsideUploadDir`、`TestChunkBodyLimit`、`TestBodyLimit` 等仍在。
+- 标识符与路径约束：`tests/test_identifiers.py`、`tests/test_task_management.py`、`tests/test_upload_router.py` 继续覆盖非法任务号、哈希、关键帧文件名被拒绝且不触达上传目录之外；本轮新增 `TestFrameDownloadStaysInsideUploadDir`、`TestMediaFormBodyLimit`、`TestXlsxExpansionLimit`，以及 `query_upload` 对非正 `total_size` 的拒绝用例。既有 `TestMediaDownloadStaysInsideUploadDir`、`TestChunkBodyLimit`、`TestBodyLimited` 等仍在。
 
 ## 审查
 <!-- 负责方填写 -->
+- 验收：通过。本轮已完成先前确认的 4 项代码与测试，并补了 `compliance_audit` 的 `transcript` 元素类型与过深嵌套校验。负责方在施工工作树上独立核对（相对含代码的提交 `f0844df`，其后仅整理任务单）：导入 `copernicus.main` 成功（title Copernicus）；`cd backend && uv run --extra dev ruff check src tests` 通过；`uv run --extra dev pytest -q` 为 567 passed、3 warnings，12.80s；`cd frontend && npx tsc -b && npm run lint && npm test` 为 10 个文件、76 passed；`npm audit --package-lock-only --omit=dev` 为 0 vulnerabilities；`git check-ignore -v logs/dummy.log` 命中 `.gitignore:8`；`git ls-files -- 'logs/' '**/logs/**'` 为空；`git merge-base --is-ancestor origin/chore/uv HEAD` 为否，`origin/master` 是本分支祖先；`origin/master..HEAD` 的提交说明无不应进入仓库的留痕。未读取真实环境文件。未改部署脚本、CI、CORS、Nginx，未改 `synthesis.py` 的 `exists()` 检查。本提交将上一轮退回记录移入「返工史」，并把「结果」中的 `TestBodyLimit` 更正为实际类名 `TestBodyLimited`。本栏通过不等于已 verified，最终验收仍由用户在本机确认。
+- 二审：通过，置信度高。无阻断项。建议（本轮不改代码，未确认前不改部署模板）：1）音视频表单先写入 `uploads/.incoming/*.part`，队列已满等提交失败时未立即删除临时文件，只靠 24 小时生命周期清理且不计入配额淘汰，宜在落盘前预检容量并在失败分支清理；2）XLSX 虽已按真实解压字节封顶，但 `openpyxl.load_workbook(..., data_only=True)` 加 `iter_rows` 遇到极端稀疏坐标时仍可能在事件循环线程内同步遍历过大行列，宜限制最大行列或改流式只读并放入后台线程；3）Nginx 模板对整个 `/api/v1/tasks/` 仍是 `client_max_body_size 15000m`，同前缀下部分未走路由层限流的写接口（如 `rerun-transcript` 及若干 JSON 接口）没有应用层请求体上限，后续收紧模板时应把大体积上限只留给上传路径，或为其余子路由补较小限额；4）「审查」栏归档与 `TestBodyLimited` 类名已在本提交处理。线索：写单时已有的执行方标识不是本分支新增；应用层无鉴权、`callback_url`、CORS 凭据组合、部署/CI 未消费锁文件、`synthesis.py` 只用 `exists()`、滞后的 `openapi.json`、以及历史中的环境路径与 `chore/uv`，继续按既有约束留待拍板或文档单，不改写历史。
+- 文案：本轮没有新写或改过给用户看的界面文案或说明文档，无需做文案建议。
+- 合并：不合并。二审无阻断，等用户亲口同意后再合入默认分支。合入后仍待用户本机最终验收，再标 verified。
+
+## 返工史
+### 2026-12-04 限额再次中断（代码未落地）
 - 验收：退回。本轮（整理「结果」并修已确认的 4 项代码）施工在启动约 82 秒后因既定施工通道的时段用量限额失败，任务单状态为 blocked。相对上一审查提交 `c6513b8`，本轮没有代码或测试改动，只改了任务单。负责方在施工工作树上独立核对：导入 `copernicus.main` 成功；`cd backend && uv run --extra dev ruff check src tests` 通过；`uv run --extra dev pytest -q` 为 546 passed、3 warnings，11.35s；`cd frontend && npm ci && npx tsc -b && npm run lint && npm test` 为 10 个文件、76 passed；`npm audit --package-lock-only --omit=dev` 为 0 vulnerabilities；`git check-ignore -v logs/dummy.log` 命中 `.gitignore:8`；`git ls-files -- 'logs/' '**/logs/**'` 为空；`git merge-base --is-ancestor origin/chore/uv HEAD` 为否，`origin/master` 是本分支祖先。未读取真实环境文件。上一轮已落地的修复仍在；本轮必做的 4 项均未落地，不能验收通过。本提交已整理「结果」（并入清单、去掉留痕、按 `origin/master` 写完整范围，并修正 `react-router-dom` 表述、漏列的伴随升级，以及清单第 4、18、21 项）。
 - 二审：阻断，置信度高。成立并全部采纳的阻断：1）本轮 4 项代码与测试均未实现（音视频表单入口未在 multipart 落盘前接入路由层限流；XLSX 预检仍只信中央目录声明的 `file_size`；`query_upload` 未拒绝非正数 `total_size`；`get_frame_path` 仍只用 `is_file()`）；2）审查当时「结果」再次被包装流程覆写成中断摘要，并写入开发工具名、模型名和本机运行记录/日志绝对路径，区间与偏离也不完整。第 2 点已由负责方在本提交处理。建议项中：为表单入口接入限流时，宜让上限可在请求时读取（以便单测覆盖超限分支），并在测试夹具中同步挂载拆出的限流路由；加强 XLSX 上限宜把真实解压字节计数放到共用解析路径，并避免宽泛 `except` 把超限从 413 吞成 422；`compliance_audit` 解析 `transcript` 时可校验元素均为对象，并拦截过深 JSON 可能导致的递归错误。这些建议随 4 项代码一并留给下次返工，不在本提交改代码。部署/CI 锁文件脱节、Nginx `/api/v1/tasks/` 的超大请求体上限、CORS 凭据组合，以及合成下载只用 `exists()`，继续只写在清单里，未确认前不改部署脚本或 CI。线索：写单时已有的执行方标识，以及历史中的环境路径、`chore/uv`、滞后的 `openapi.json`，不是本轮新增，不要借此改写历史或扩大到文档单。中断原因是施工通道时段用量限额，不是规格不足。
 - 文案：本轮没有新写或改过给用户看的界面文案或说明文档，无需做文案建议。
 - 合并：不合并。待用量恢复并按审查栏完成 4 项代码返工、再审通过后再议。
 
-## 返工史
 ### 2026-12-04 第三轮施工范围（已确认，代码未落地）
 用户已确认本轮同时整理「结果」，并修上一轮审查栏中建议的代码项。因时段用量限额，下列 4 项均未改代码、未补测试，用量恢复后须继续：
 1. 音视频表单上传在多部分落盘前限流。`POST /api/v1/tasks/standard_minutes` 与 `POST /api/v1/tasks/transcript`（`backend/src/copernicus/routers/task.py`）须纳入与现有合规/评估路由相同的请求体上限机制（`body_limited` / `BodySizeLimitedRoute`）。注意：`main.py` 若直接 include 带自定义 route class 的 router，不要改成嵌套 include（会丢掉自定义 route class）。现有 `compliance.py` / `evaluation.py` 的做法可参考。不要改 Nginx 模板、部署脚本或 CI。为这两条入口接入时，宜支持按请求动态读取上限，并在测试夹具中同步挂载拆出的限流路由。

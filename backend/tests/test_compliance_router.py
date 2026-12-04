@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 from fastapi import HTTPException
 
 from copernicus.error_handlers import register_error_handlers
+from copernicus.routers.compliance import limited_router as compliance_limited_router
 from copernicus.routers.compliance import router as compliance_router
 from copernicus.schemas.compliance import (
     ComplianceReport,
@@ -46,6 +47,7 @@ def api(mock_task_store: MagicMock, tmp_path) -> TestClient:
     app.state.task_store = mock_task_store
     app.state.rule_store = RuleStore(tmp_path / "rules")
     app.include_router(compliance_router)
+    app.include_router(compliance_limited_router)
     register_error_handlers(app)
     return TestClient(app)
 

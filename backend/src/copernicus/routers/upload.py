@@ -106,6 +106,13 @@ async def upload_chunk(
     except (ValueError, AttributeError):
         raise HTTPException(status_code=400, detail="Invalid or missing Content-Range header")
 
+    # 会话不存在时不必读请求体：否则会先收下最多 64 MB 才返回 404
+    if upload_sessions.get_session(file_hash) is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Upload session not found — call GET /uploads/{hash} first",
+        )
+
     # 边收边计数：没有 Content-Length（分块传输）时也不会先把整块读进内存再判断
     chunk = await read_body_limited(request, _MAX_CHUNK_BYTES)
     if not chunk:

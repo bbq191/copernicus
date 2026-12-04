@@ -7,10 +7,15 @@ FastAPI 的表单接口在端点函数执行之前，multipart 解析器就已�
 
 from fastapi import HTTPException, Request, Response
 from fastapi.routing import APIRoute
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 
 def _too_large(max_bytes: int) -> HTTPException:
     return HTTPException(status_code=413, detail=f"Request body too large (max {max_bytes} bytes)")
+
+
+class _BodyTooLarge(Exception):
+    """接收端计数超限时在 receive 里抛出；由路由处理器换成对外的 413。"""
 
 
 def _declared_length(request: Request) -> int | None:
@@ -47,11 +52,23 @@ class BodySizeLimitedRoute(APIRoute):
                 if message["type"] == "http.request":
                     received += len(message.get("body", b""))
                     if received > max_bytes:
-                        raise _too_large(max_bytes)
+                        raise _BodyTooLarge
                 return message
 
             request._receive = counting_receive
-            return await original(request)
+            try:
+                return await original(request)
+            except _BodyTooLarge:
+                raise _too_large(max_bytes) from None
+            # FastAPI 包请求体解析错误时抛的是 Starlette 基类，所以这里要接基类
+            except StarletteHTTPException as exc:
+                # multipart 解析会把读取过程中的异常层层包成 400；只要起因是超限，就还原成 413
+                cause: BaseException | None = exc
+                while cause is not None:
+                    if isinstance(cause, _BodyTooLarge):
+                        raise _too_large(max_bytes) from None
+                    cause = cause.__cause__ or cause.__context__
+                raise
 
         return limited
 
@@ -62,7 +79,13 @@ def body_limited(max_bytes: int) -> type[BodySizeLimitedRoute]:
 
 
 async def read_body_limited(request: Request, max_bytes: int) -> bytes:
-    """边收边计数地读完请求体；超过 ``max_bytes`` 立即抛出 413，不把超限部分读进内存。"""
+    """边收边计数地读完请求体；超过 ``max_bytes`` 立即抛出 413，不把超限部分读进内存。
+
+    声明了 Content-Length 且已超限时，一个字节都不读。
+    """
+    declared = _declared_length(request)
+    if declared is not None and declared > max_bytes:
+        raise _too_large(max_bytes)
     chunks: list[bytes] = []
     received = 0
     async for chunk in request.stream():

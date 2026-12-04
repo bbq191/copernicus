@@ -1,4 +1,4 @@
-import csv
+import io
 import json
 import logging
 import zipfile
@@ -6,12 +6,11 @@ from collections import Counter
 from typing import Literal
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Response, UploadFile
-from openpyxl.utils.exceptions import InvalidFileException
 from pydantic import BaseModel, Field, model_validator
 
-from copernicus.body_limit import limit_route_body
+from copernicus.body_limit import body_limited
 from copernicus.dependencies import get_rule_store, get_task_store
-from copernicus.exceptions import ComplianceError, DuplicateRuleIdError
+from copernicus.exceptions import DuplicateRuleIdError
 from copernicus.schemas.compliance import ComplianceResponse
 from copernicus.schemas.task import TaskStatus, TaskSubmitResponse
 from copernicus.services.compliance_export import build_compliance_xlsx
@@ -29,23 +28,32 @@ _MAX_TRANSCRIPT_BYTES = 500 * 1024
 # multipart 的边界、字段名等固定开销很小，留 64 KB 余量
 _MULTIPART_OVERHEAD_BYTES = 64 * 1024
 
-# 调用方上传的规则文件解析失败时的异常：这些都是文件内容的问题，不是服务端故障。
-# ValueError 覆盖 pydantic 校验失败与超长数字编号，SyntaxError 覆盖 XML 解析错误
-_PARSE_ERRORS = (
-    ComplianceError,
-    zipfile.BadZipFile,
-    InvalidFileException,
-    KeyError,
-    EOFError,
-    OSError,
-    UnicodeDecodeError,
-    csv.Error,
-    ValueError,
-    SyntaxError,
+# 提交合规审核的请求体上限要在路由层拦：multipart 解析会把整个请求体先收完再进端点。
+# 这个 router 需由应用直接 include：嵌在 router 里再被 include 时，自定义路由类不会生效
+limited_router = APIRouter(
+    prefix="/api/v1",
+    tags=["高阶 AI"],
+    route_class=body_limited(_MAX_RULES_FILE_BYTES + _MAX_TRANSCRIPT_BYTES + _MULTIPART_OVERHEAD_BYTES),
 )
 
+# XLSX 是压缩包：限制解压后的总大小，避免很小的文件在内存里展开成很大的量
+_MAX_XLSX_UNPACKED_BYTES = 64 * 1024 * 1024
 
-@router.post(
+
+def _reject_oversized_xlsx_expansion(filename: str, data: bytes) -> None:
+    """解压后总量超过上限的 XLSX 直接拒绝；不是合法压缩包的交给后续解析报 422。"""
+    if not filename.lower().endswith((".xlsx", ".xls")):
+        return
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            unpacked = sum(info.file_size for info in archive.infolist())
+    except zipfile.BadZipFile:
+        return
+    if unpacked > _MAX_XLSX_UNPACKED_BYTES:
+        raise HTTPException(status_code=413, detail="Rules file expands too large when unpacked")
+
+
+@limited_router.post(
     "/tasks/compliance_audit",
     response_model=TaskSubmitResponse,
     status_code=202,
@@ -100,11 +108,14 @@ async def submit_compliance_audit(
         if len(rules_bytes) > _MAX_RULES_FILE_BYTES:
             raise HTTPException(status_code=413, detail="Rules file too large (max 2MB)")
         rules_filename = rules_file.filename or "rules.csv"
+        _reject_oversized_xlsx_expansion(rules_filename, rules_bytes)
         try:
             parse_rule_file(rules_bytes, rules_filename)
         except DuplicateRuleIdError:
             raise  # 有专属的 422 映射（code=duplicate_rule_id），不要并进通用的解析失败
-        except _PARSE_ERRORS as e:
+        except Exception as e:
+            # 解析只取决于调用方给的文件内容，解析器对损坏文件抛出的异常类型很分散
+            # （编码、XML、超长数字、工作簿结构等），一律按“文件内容有问题”返回 422，不算服务端故障
             logger.warning("Rejected unparsable rules file %r: [%s] %s", rules_filename, type(e).__name__, e)
             raise HTTPException(status_code=422, detail="规则文件无法解析，请检查是否为完整的 CSV 或 XLSX 文件") from e
         use_rule_library = False
@@ -301,9 +312,3 @@ async def export_compliance_report(
             "Content-Disposition": f'attachment; filename="compliance_{task_id[:8]}.xlsx"'
         },
     )
-
-
-# multipart 解析会把整个请求体先收完再进端点：上限要在路由层拦
-limit_route_body(
-    router, "/tasks/compliance_audit", _MAX_RULES_FILE_BYTES + _MAX_TRANSCRIPT_BYTES + _MULTIPART_OVERHEAD_BYTES
-)

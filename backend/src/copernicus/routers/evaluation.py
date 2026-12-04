@@ -3,7 +3,7 @@ import re
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 
-from copernicus.body_limit import limit_route_body, read_body_limited
+from copernicus.body_limit import body_limited, read_body_limited
 from copernicus.dependencies import get_task_store, get_template_manager
 from copernicus.schemas.task import TaskStatus, TaskSubmitResponse
 from copernicus.services.task_store import TaskStore
@@ -18,6 +18,14 @@ _MAX_TRANSCRIPT_BYTES = 500 * 1024
 _MAX_TEXT_BYTES = 500 * 1024
 # multipart 的边界、字段名等固定开销很小，留 64 KB 余量
 _MULTIPART_OVERHEAD_BYTES = 64 * 1024
+
+# 两个评估入口的请求体上限要在路由层拦：multipart 解析会把整个请求体先收完再进端点。
+# 这个 router 需由应用直接 include：嵌在 router 里再被 include 时，自定义路由类不会生效
+limited_router = APIRouter(
+    prefix="/api/v1",
+    tags=["基础 AI"],
+    route_class=body_limited(_MAX_TEXT_BYTES + _MULTIPART_OVERHEAD_BYTES),
+)
 
 
 def _extract_transcript(raw: str) -> str:
@@ -66,7 +74,7 @@ async def reload_templates(
     return {"reloaded": count, "templates": tm.get_all_metadata()}
 
 
-@router.post(
+@limited_router.post(
     "/evaluate/text/async",
     response_model=TaskSubmitResponse,
     status_code=202,
@@ -96,7 +104,7 @@ async def submit_text_evaluation_task(
     return TaskSubmitResponse(task_id=task_id, status=TaskStatus.PENDING)
 
 
-@router.post(
+@limited_router.post(
     "/evaluate/transcript/async",
     response_model=TaskSubmitResponse,
     status_code=202,
@@ -126,8 +134,3 @@ async def submit_transcript_evaluation_task(
         raise HTTPException(status_code=422, detail="Text must not be empty")
     task_id = store.submit_text_evaluation(transcript, template_id="universal")
     return TaskSubmitResponse(task_id=task_id, status=TaskStatus.PENDING)
-
-
-# multipart 解析会把整个请求体先收完再进端点：上限要在路由层拦
-limit_route_body(router, "/evaluate/text/async", _MAX_TEXT_BYTES + _MULTIPART_OVERHEAD_BYTES)
-limit_route_body(router, "/evaluate/transcript/async", _MAX_TRANSCRIPT_BYTES)

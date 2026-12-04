@@ -1,6 +1,8 @@
 from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock
 
+import asyncio
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -60,3 +62,48 @@ def test_app(mock_pipeline: MagicMock, mock_task_store: MagicMock):
 @pytest.fixture
 def client(test_app) -> TestClient:
     return TestClient(test_app)
+
+
+def call_asgi(
+    app, path: str, headers: dict[str, str], body_chunks, method: str = "POST"
+) -> tuple[int, bytes, dict]:
+    """直接按 ASGI 协议调用 app，用于 TestClient 无法表达的请求（例如不带 Content-Length 的流式请求体）。
+
+    body_chunks 是惰性的字节串序列；返回 (状态码, 响应体, 实际取走的消息数与字节数)。
+    """
+    chunks = iter(body_chunks)
+    pulled = {"messages": 0, "bytes": 0}
+    response = {"status": None, "body": b""}
+    scope = {
+        "type": "http",
+        "asgi": {"version": "3.0", "spec_version": "2.3"},
+        "http_version": "1.1",
+        "method": method,
+        "scheme": "http",
+        "path": path,
+        "raw_path": path.encode(),
+        "query_string": b"",
+        "root_path": "",
+        "headers": [(k.lower().encode(), v.encode()) for k, v in headers.items()],
+        "client": ("testclient", 123),
+        "server": ("testserver", 80),
+    }
+
+    async def receive():
+        try:
+            chunk = next(chunks)
+        except StopIteration:
+            # 请求体发完后按 ASGI 约定先给一个空的结束消息，之后才是断开
+            return {"type": "http.request", "body": b"", "more_body": False}
+        pulled["messages"] += 1
+        pulled["bytes"] += len(chunk)
+        return {"type": "http.request", "body": chunk, "more_body": True}
+
+    async def send(message):
+        if message["type"] == "http.response.start":
+            response["status"] = message["status"]
+        elif message["type"] == "http.response.body":
+            response["body"] += message.get("body", b"")
+
+    asyncio.run(app(scope, receive, send))
+    return response["status"], response["body"], pulled

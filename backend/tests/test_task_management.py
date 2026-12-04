@@ -361,3 +361,55 @@ class TestDownloadIdentifiersAreStillRejected:
 
         assert response.status_code == expected
         assert b"secret" not in response.content
+
+
+class TestMediaDownloadStaysInsideUploadDir:
+    """媒体下载只返回上传目录内的普通文件：历史记录里的 audio_path 可能指向目录或上传目录之外。"""
+
+    def test_audio_path_outside_the_upload_dir_is_not_served(self, api, store, tmp_path_factory):
+        outside = tmp_path_factory.mktemp("elsewhere") / "secret.wav"
+        outside.write_bytes(b"secret")
+        task = TaskInfo(TID_A)
+        task.audio_path = str(outside)
+        store._tasks[TID_A] = task
+
+        response = api.get(f"/api/v1/tasks/{TID_A}/media")
+
+        assert response.status_code == 404
+        assert b"secret" not in response.content
+
+    def test_media_replaced_by_a_directory_is_not_found(self, api, persistence):
+        _seed(persistence, TID_A, created_at="2026-01-01T00:00:00+00:00")
+        (persistence.task_dir(TID_A) / "audio.wav").unlink()
+        (persistence.task_dir(TID_A) / "audio.wav").mkdir()
+
+        assert api.get(f"/api/v1/tasks/{TID_A}/media").status_code == 404
+        assert api.get(f"/api/v1/tasks/{TID_A}/results").json()["has_audio"] is False
+
+    def test_symlink_pointing_outside_is_not_served(self, api, persistence, tmp_path_factory):
+        outside = tmp_path_factory.mktemp("elsewhere") / "secret.wav"
+        outside.write_bytes(b"secret")
+        _seed(persistence, TID_A, created_at="2026-01-01T00:00:00+00:00")
+        audio = persistence.task_dir(TID_A) / "audio.wav"
+        audio.unlink()
+        audio.symlink_to(outside)
+
+        response = api.get(f"/api/v1/tasks/{TID_A}/media")
+
+        assert response.status_code == 404
+        assert b"secret" not in response.content
+
+    def test_legacy_file_inside_the_upload_dir_is_still_served(self, api, persistence):
+        # 旧数据：媒体不在任务目录的 audio.* 约定位置，只能靠记录下来的 audio_path 找到
+        legacy = persistence.path_of(TID_A) / "source" / "meeting.wav"
+        legacy.parent.mkdir(parents=True)
+        legacy.write_bytes(b"legacy audio")
+        store: TaskStore = api.app.state.task_store
+        task = TaskInfo(TID_A)
+        task.audio_path = str(legacy)
+        store._tasks[TID_A] = task
+
+        response = api.get(f"/api/v1/tasks/{TID_A}/media")
+
+        assert response.status_code == 200
+        assert response.content == b"legacy audio"

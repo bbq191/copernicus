@@ -7,7 +7,11 @@ from fastapi import FastAPI, HTTPException
 from fastapi.testclient import TestClient
 
 from copernicus.error_handlers import register_error_handlers
-from copernicus.routers.evaluation import _MAX_TRANSCRIPT_BYTES, router as evaluation_router
+from copernicus.routers.evaluation import (
+    _MAX_TRANSCRIPT_BYTES,
+    limited_router as evaluation_limited_router,
+    router as evaluation_router,
+)
 
 
 class _CountingRequest:
@@ -15,6 +19,7 @@ class _CountingRequest:
 
     def __init__(self, total: int, chunk: int = 64 * 1024) -> None:
         self._total, self._chunk, self.consumed = total, chunk, 0
+        self.headers: dict[str, str] = {}  # 未声明 Content-Length
 
     async def stream(self):
         remaining = self._total
@@ -31,6 +36,7 @@ class TestTranscriptBodyLimit:
         app = FastAPI()
         app.state.task_store = mock_task_store
         app.include_router(evaluation_router)
+        app.include_router(evaluation_limited_router)
         register_error_handlers(app)
         return TestClient(app)
 

@@ -45,9 +45,13 @@ _CANCELLED_MESSAGE = "任务已取消"
 _WEBHOOK_TIMEOUT_S = 5.0
 
 # 失败原因来自任意异常的文本（含 ffmpeg 输出），可能带出主机上的文件或模型目录。
-# 这些原因会经任务状态接口返回给调用方并写入 failure.json，落笔前把路径替换掉；完整文本只留在日志里
-_POSIX_PATH_RE = re.compile(r"(?<![\w/])(?:/ *[^\s/\\\"'<>|]+){2,}")
-_WINDOWS_PATH_RE = re.compile(r"(?<![A-Za-z])[A-Za-z]:\\[^\s\"'<>|]+")
+# 这些原因会经任务状态接口返回给调用方并写入 failure.json，落笔前把路径替换掉；完整文本只留在日志里。
+# 路径至少含两级；目录名里的空格只在后面还跟着下一级时才算路径的一部分，避免吞掉路径后面的普通文字
+_PATH_WORD = r"[^\s/\\\"'<>|]+"
+_POSIX_PATH_RE = re.compile(rf"(?<![\w/])(?:file://)?/ *{_PATH_WORD}(?:(?: +{_PATH_WORD})+(?=/)|/ *{_PATH_WORD})+")
+_WINDOWS_PATH_RE = re.compile(
+    rf"(?<![A-Za-z])[A-Za-z]:\\{_PATH_WORD}(?:(?: +{_PATH_WORD})+(?=\\)|\\{_PATH_WORD})*"
+)
 _PATH_PLACEHOLDER = "<路径>"
 
 
@@ -315,7 +319,8 @@ class TaskStore:
         return info
 
     def _failure_error(self, task_id: str) -> str:
-        return self._persistence.load_failure_error(task_id) or _INTERRUPTED_MESSAGE
+        # 旧版本写下的 failure.json 可能含主机路径，读取时兜底脱敏
+        return _redact_paths(self._persistence.load_failure_error(task_id) or _INTERRUPTED_MESSAGE)
 
     # -- task management (history / rename / purge / transcript proofreading) --
 
@@ -648,10 +653,12 @@ class TaskStore:
     def _mark_failed(self, task: TaskInfo, error: str) -> None:
         """置任务为失败并落盘失败原因，使服务重启后仍能恢复该状态。"""
         task.status = TaskStatus.FAILED
-        task.error = _redact_paths(error)
+        # 内存与落盘都用脱敏后的文本：服务重启后失败原因从 failure.json 恢复，同样会经接口返回
+        reason = _redact_paths(error)
+        task.error = reason
         _record_outcome(task, "failed")
         try:
-            self._persistence.save_failure(task.task_id, error)
+            self._persistence.save_failure(task.task_id, reason)
         except Exception:
             logger.warning("Failed to persist failure of task %s", task.task_id, exc_info=True)
         self._fire_webhook(task)

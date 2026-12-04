@@ -233,3 +233,45 @@ class TestFinalChunkHandling:
 
         assert persistence.find_audio(task_id).read_bytes() == DATA
         assert sessions.get_session(FILE_HASH) is None
+
+
+class TestChunkBodyLimit:
+    """分块上传的请求体上限：声明长度与流式两种情况都不能先把整块读进来。"""
+
+    def test_undeclared_oversized_chunk_is_rejected_while_streaming(self, env, monkeypatch):
+
+        import copernicus.routers.upload as upload_module
+        from tests.conftest import call_asgi
+
+        client, *_ = env
+        _open(client)
+        monkeypatch.setattr(upload_module, "_MAX_CHUNK_BYTES", 10)
+        path = f"/api/v1/uploads/{FILE_HASH}"
+
+        status, _, pulled = call_asgi(
+            client.app, path,
+            {"content-range": f"bytes 0-99/{len(DATA)}"},
+            iter(lambda: b"0", b""),  # 没有 Content-Length，请求体一直有下一块
+            method="PATCH",
+        )
+
+        assert status == 413
+        assert pulled["bytes"] <= 10 + 65536
+
+    def test_unknown_session_is_404_without_reading_the_body(self, env, monkeypatch):
+        import copernicus.routers.upload as upload_module
+
+        client, *_ = env
+        monkeypatch.setattr(upload_module, "_MAX_CHUNK_BYTES", 10)
+
+        def never_read():
+            raise AssertionError("会话不存在时不应读取请求体")
+            yield b""
+
+        r = client.patch(
+            f"/api/v1/uploads/{FILE_HASH}",
+            content=never_read(),
+            headers={"Content-Range": f"bytes 0-99/{len(DATA)}"},
+        )
+
+        assert r.status_code == 404

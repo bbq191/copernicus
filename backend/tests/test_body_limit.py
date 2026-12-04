@@ -1,15 +1,16 @@
 """路由层的请求体上限：超限请求在 multipart 解析把整个请求体落盘之前就被拒绝，且不再继续读取。"""
 
-import asyncio
+import itertools
 
 import pytest
 from fastapi import APIRouter, FastAPI
 from fastapi.testclient import TestClient
 from unittest.mock import MagicMock
 
-from copernicus.body_limit import limit_route_body
+from copernicus.body_limit import body_limited
 from copernicus.error_handlers import register_error_handlers
 from copernicus.routers import compliance, evaluation
+from tests.conftest import call_asgi
 
 _AUDIT_PATH = "/api/v1/tasks/compliance_audit"
 _CHUNK = 64 * 1024
@@ -17,11 +18,14 @@ _CHUNK = 64 * 1024
 
 @pytest.fixture
 def app(mock_task_store: MagicMock) -> FastAPI:
+    """只挂路由，不配规则库：用于请求体上限的测试。"""
     app = FastAPI()
     app.state.task_store = mock_task_store
     app.state.rule_store = MagicMock()
     app.include_router(compliance.router)
+    app.include_router(compliance.limited_router)
     app.include_router(evaluation.router)
+    app.include_router(evaluation.limited_router)
     register_error_handlers(app)
     return app
 
@@ -34,46 +38,6 @@ def _audit_body_limit() -> int:
     )
 
     return _MAX_RULES_FILE_BYTES + _MAX_TRANSCRIPT_BYTES + _MULTIPART_OVERHEAD_BYTES
-
-
-def _call_asgi(app: FastAPI, path: str, headers: dict[str, str], body_chunks) -> tuple[int, bytes, dict]:
-    """直接按 ASGI 协议调用 app。body_chunks 是惰性的字节串序列，记录实际被取走的量。"""
-    chunks = iter(body_chunks)
-    pulled = {"messages": 0, "bytes": 0}
-    response = {"status": None, "body": b""}
-    scope = {
-        "type": "http",
-        "asgi": {"version": "3.0", "spec_version": "2.3"},
-        "http_version": "1.1",
-        "method": "POST",
-        "scheme": "http",
-        "path": path,
-        "raw_path": path.encode(),
-        "query_string": b"",
-        "root_path": "",
-        "headers": [(k.lower().encode(), v.encode()) for k, v in headers.items()],
-        "client": ("testclient", 123),
-        "server": ("testserver", 80),
-    }
-
-    async def receive():
-        try:
-            chunk = next(chunks)
-        except StopIteration:
-            # 请求体发完后按 ASGI 约定先给一个空的结束消息，之后才是断开
-            return {"type": "http.request", "body": b"", "more_body": False}
-        pulled["messages"] += 1
-        pulled["bytes"] += len(chunk)
-        return {"type": "http.request", "body": chunk, "more_body": True}
-
-    async def send(message):
-        if message["type"] == "http.response.start":
-            response["status"] = message["status"]
-        elif message["type"] == "http.response.body":
-            response["body"] += message.get("body", b"")
-
-    asyncio.run(app(scope, receive, send))
-    return response["status"], response["body"], pulled
 
 
 def _multipart(boundary: str, fields: dict[str, bytes], files: dict[str, bytes]) -> bytes:
@@ -98,7 +62,7 @@ class TestAuditBodyLimit:
     MULTIPART = {"content-type": "multipart/form-data; boundary=limit"}
 
     def test_declared_oversize_is_rejected_without_reading_the_body(self, app, mock_task_store):
-        status, body, pulled = _call_asgi(
+        status, body, pulled = call_asgi(
             app, _AUDIT_PATH, {**self.MULTIPART, "content-length": str(_audit_body_limit() + 1)},
             [b"x" * _CHUNK] * 10,
         )
@@ -109,7 +73,13 @@ class TestAuditBodyLimit:
 
     def test_undeclared_oversize_stops_being_read_right_after_the_limit(self, app, mock_task_store):
         # 没有 Content-Length：请求体一直有下一块，服务端必须在刚过上限时停止读取
-        status, body, pulled = _call_asgi(app, _AUDIT_PATH, self.MULTIPART, iter(lambda: b"x" * _CHUNK, b""))
+        head = (
+            '--limit\r\nContent-Disposition: form-data; name="rules_file"; filename="rules.csv"\r\n'
+            "Content-Type: text/csv\r\n\r\n"
+        ).encode()
+        status, body, pulled = call_asgi(
+            app, _AUDIT_PATH, self.MULTIPART, itertools.chain([head], iter(lambda: b"x" * _CHUNK, b""))
+        )
 
         assert status == 413
         assert _audit_body_limit() < pulled["bytes"] <= _audit_body_limit() + _CHUNK
@@ -119,7 +89,7 @@ class TestAuditBodyLimit:
         mock_task_store.submit_compliance_audit.return_value = "c" * 32
         payload = _multipart("limit", {"transcript": b'[{"text": "hello"}]'}, {"rules_file": b"1,rule\n"})
 
-        status, _, _ = _call_asgi(
+        status, _, _ = call_asgi(
             app, _AUDIT_PATH,
             {**self.MULTIPART, "content-length": str(len(payload))},
             [payload],
@@ -161,16 +131,20 @@ class TestEvaluationBodyLimit:
         mock_task_store.submit_text_evaluation.assert_not_called()
 
 
-class TestLimitRouteBody:
-    def test_unknown_route_is_an_error_at_import_time(self):
-        router = APIRouter(prefix="/api/v1")
+class TestBodyLimited:
+    def test_limit_applies_to_a_plain_endpoint(self):
+        router = APIRouter(route_class=body_limited(1000))
 
-        @router.post("/known")
-        async def known() -> dict:
-            return {}
+        @router.post("/limited")
+        async def limited() -> dict:
+            return {"ok": True}
 
-        with pytest.raises(LookupError):
-            limit_route_body(router, "/unknown", 1024)
+        app = FastAPI()
+        app.include_router(router)
+        client = TestClient(app)
+
+        assert client.post("/limited", content=b"a" * 1000).status_code == 200
+        assert client.post("/limited", content=b"a" * 1001).status_code == 413
 
     def test_other_routes_on_the_same_router_are_not_limited(self, app):
         # /evaluate/transcript/async 的上限是 500 KB；同一 router 上的 /templates 不受影响
@@ -183,3 +157,69 @@ class TestLimitRouteBody:
         assert _AUDIT_PATH in paths
         assert "/api/v1/evaluate/text/async" in paths
         assert "/api/v1/evaluate/transcript/async" in paths
+
+
+def _zip_with(name: str, payload: bytes) -> bytes:
+    import io
+    import zipfile
+
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr(name, payload)
+    return buf.getvalue()
+
+
+class TestUnparsableRulesFilesAre422:
+    """解析器对损坏文件抛出的异常类型很分散，不能有任何一种漏成 500。"""
+
+    def test_overlong_rule_number_in_csv(self, api_with_rules, mock_task_store):
+        r = api_with_rules.post(
+            _AUDIT_PATH,
+            data={"transcript": '[{"text": "hello"}]'},
+            files={"rules_file": ("rules.csv", b"9" * 5000 + b" rule\n", "text/csv")},
+        )
+
+        assert r.status_code == 422
+        mock_task_store.submit_compliance_audit.assert_not_called()
+
+    def test_xlsx_with_broken_xml(self, api_with_rules, mock_task_store):
+        broken = _zip_with("xl/workbook.xml", b"<workbook><sheet ")
+        r = api_with_rules.post(
+            _AUDIT_PATH,
+            data={"transcript": '[{"text": "hello"}]'},
+            files={"rules_file": ("rules.xlsx", broken, "application/octet-stream")},
+        )
+
+        assert r.status_code == 422
+        assert "无法解析" in r.json()["detail"]
+
+    def test_xlsx_that_expands_beyond_the_limit_is_413(self, api_with_rules, mock_task_store, monkeypatch):
+        from copernicus.routers import compliance
+
+        monkeypatch.setattr(compliance, "_MAX_XLSX_UNPACKED_BYTES", 64 * 1024)
+        # 压缩后只有几 KB，解压后是 1 MB 的零
+        packed = _zip_with("xl/worksheets/sheet1.xml", b"\x00" * (1024 * 1024))
+        assert len(packed) < 64 * 1024
+
+        r = api_with_rules.post(
+            _AUDIT_PATH,
+            data={"transcript": '[{"text": "hello"}]'},
+            files={"rules_file": ("rules.xlsx", packed, "application/octet-stream")},
+        )
+
+        assert r.status_code == 413
+        mock_task_store.submit_compliance_audit.assert_not_called()
+
+
+@pytest.fixture
+def api_with_rules(mock_task_store: MagicMock, tmp_path) -> TestClient:
+    """与实际应用一致地挂上全部合规路由，并配上真实的规则库。"""
+    from copernicus.services.rule_store import RuleStore
+
+    app = FastAPI()
+    app.state.task_store = mock_task_store
+    app.state.rule_store = RuleStore(tmp_path / "rules")
+    app.include_router(compliance.router)
+    app.include_router(compliance.limited_router)
+    register_error_handlers(app)
+    return TestClient(app)

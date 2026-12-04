@@ -123,7 +123,7 @@ oc-exec <与 origin/master 对齐的 copernicus 仓库目录> .dev/tasks/2026-12
 
 ## 审查
 <!-- 负责方填写 -->
-- 验收：通过 / 退回（附关键证据：命令、路径:行号；长输出写路径）
-- 二审：阻断 / 建议 / 线索，依据、置信度、未核实，及采纳与否和理由（结论写进本栏，不提交回执文件，不写工具名）
-- 文案：建议或无需修改，以及是否采纳和理由（仅施工新写或改过用户可见文字时才做；与二审分开，只读、非阻断，不因此退回开发或挡住合并；不提交回执，不写工具名）
-- 合并：PR 链接、合并提交号；状态保持 done，写「已合并 <sha>，待最终验收」，等 vinci 最终通过后再改为 verified
+- 验收：退回。负责方在施工工作树上独立跑过：`cd backend && uv sync --extra dev && uv run --extra dev ruff check src tests` 通过；`uv run --extra dev pytest -q` 为 516 passed、3 warnings，13.40s；`cd frontend && npx tsc -b && npm run lint && npm test` 为 10 个文件、76 passed；`npm audit --package-lock-only --omit=dev` 为 0 vulnerabilities；`git check-ignore -v logs/dummy.log` 命中 `.gitignore:8`；`git ls-files -- 'logs/' '**/logs/**'` 为空；`git merge-base --is-ancestor origin/chore/uv HEAD` 为否。未读取真实环境文件。但任务单「结果」本身不满足验收标准（见下），不能验收通过。
+- 二审：阻断，置信度高。成立并全部采纳的阻断：1）「结果」被写成摘要，缺失验收标准要求的审核清单（须覆盖指定安全表面与写单时线索，含路径或配置名、严重程度、已核实或待核实、已修或未修及原因）；2）依赖升级未在「结果」写明升级前后版本、公开公告标识与 audit 复核结论；3）「结果」未记录必跑测试证据，却将状态标为 done；4）「结果」新增了开发工具名、模型名和本机运行记录/日志绝对路径，不应进入仓库。建议项中，规则文件限流未拦在 multipart 落盘之前、解析/UTF-8 解码异常可能仍返回 500、健康检查之外的错误出口仍可能带出主机路径、分片上传在无 Content-Length 时可能整包读入内存、`get_media_path` 兜底未校验 `is_file()` 与上传目录，采纳为返工代码项。`uv.lock` 与部署/CI 使用 `pip install -e .` 的安装链路脱节，以及 CORS `allow_credentials` 与来源配置的组合，先写入审核清单；在未确认前不改部署脚本或 CI。线索：写单时已有的执行方标识，以及历史中的环境路径、`chore/uv`，不是本次新增，不要借此改写历史或扩大清理范围。未核实的测试与 git 检查已由负责方补跑，见验收栏。
+- 文案：本单主要改后端行为与锁文件，没有新写或改过给用户看的界面文案或说明文档，无需做文案建议。
+- 合并：不合并。待按审查栏返工并通过后再议。

@@ -1,8 +1,10 @@
+import asyncio
 from unittest.mock import MagicMock
 
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from fastapi import HTTPException
 
 from copernicus.error_handlers import register_error_handlers
 from copernicus.routers.compliance import router as compliance_router
@@ -498,3 +500,70 @@ class TestExport:
     def test_export_missing_report_404(self, api, mock_task_store):
         mock_task_store.persistence.load_json.return_value = None
         assert api.get("/api/v1/tasks/t/compliance/export").status_code == 404
+
+
+class TestRulesFileLimits:
+    _OVER = 2 * 1024 * 1024 + 1
+
+    def test_oversized_rules_file_is_413(self, api, mock_task_store):
+        r = api.post(
+            "/api/v1/tasks/compliance_audit",
+            data={"transcript": _TRANSCRIPT},
+            files={"rules_file": ("rules.csv", b"1,content\n" * 300_000, "text/csv")},
+        )
+        assert r.status_code == 413
+        mock_task_store.submit_compliance_audit.assert_not_called()
+
+    def test_unknown_length_reads_only_up_to_the_limit(self, api, mock_task_store):
+        """声明长度未知时也只读到上限 +1 字节，超限部分不进内存。"""
+        from copernicus.routers.compliance import _MAX_RULES_FILE_BYTES, submit_compliance_audit
+
+        class _EndlessUpload:
+            size = None  # 声明长度未知
+            filename = "rules.csv"
+            requested: list[int] = []
+
+            async def read(self, n: int = -1) -> bytes:
+                self.requested.append(n)
+                return b"x" * n
+
+        upload = _EndlessUpload()
+        with pytest.raises(HTTPException) as exc:
+            asyncio.run(
+                submit_compliance_audit(
+                    rules_file=upload, use_rule_library=False, transcript=_TRANSCRIPT,
+                    parent_task_id=None, store=mock_task_store, rule_store=api.app.state.rule_store,
+                )
+            )
+        assert exc.value.status_code == 413
+        assert upload.requested == [_MAX_RULES_FILE_BYTES + 1]
+        mock_task_store.submit_compliance_audit.assert_not_called()
+
+    def test_declared_oversize_is_rejected_before_reading(self, api, mock_task_store):
+        from copernicus.routers.compliance import submit_compliance_audit
+
+        class _NeverRead:
+            size = 2 * 1024 * 1024 + 1
+            filename = "rules.csv"
+
+            async def read(self, n: int = -1) -> bytes:
+                raise AssertionError("超限文件不应被读取")
+
+        with pytest.raises(HTTPException) as exc:
+            asyncio.run(
+                submit_compliance_audit(
+                    rules_file=_NeverRead(), use_rule_library=False, transcript=_TRANSCRIPT,
+                    parent_task_id=None, store=mock_task_store, rule_store=api.app.state.rule_store,
+                )
+            )
+        assert exc.value.status_code == 413
+
+    def test_corrupt_xlsx_is_422_not_500(self, api, mock_task_store):
+        r = api.post(
+            "/api/v1/tasks/compliance_audit",
+            data={"transcript": _TRANSCRIPT},
+            files={"rules_file": ("rules.xlsx", b"PK\x03\x04 truncated", "application/octet-stream")},
+        )
+        assert r.status_code == 422
+        assert "无法解析" in r.json()["detail"]
+        mock_task_store.submit_compliance_audit.assert_not_called()

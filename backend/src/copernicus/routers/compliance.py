@@ -1,11 +1,15 @@
 import json
+import logging
+import zipfile
 from collections import Counter
 from typing import Literal
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Response, UploadFile
+from openpyxl.utils.exceptions import InvalidFileException
 from pydantic import BaseModel, Field, model_validator
 
 from copernicus.dependencies import get_rule_store, get_task_store
+from copernicus.exceptions import ComplianceError, DuplicateRuleIdError
 from copernicus.schemas.compliance import ComplianceResponse
 from copernicus.schemas.task import TaskStatus, TaskSubmitResponse
 from copernicus.services.compliance_export import build_compliance_xlsx
@@ -14,7 +18,14 @@ from copernicus.services.rule_registry import require_unique_rule_ids
 from copernicus.services.rule_store import RuleStore
 from copernicus.services.task_store import TaskStore
 
+logger = logging.getLogger(__name__)
+
 router = APIRouter(prefix="/api/v1", tags=["高阶 AI"])
+
+_MAX_RULES_FILE_BYTES = 2 * 1024 * 1024
+
+# 调用方上传的规则文件解析失败时的异常：这些都是文件内容的问题，不是服务端故障
+_PARSE_ERRORS = (ComplianceError, zipfile.BadZipFile, InvalidFileException, KeyError, EOFError, OSError)
 
 
 @router.post(
@@ -64,11 +75,21 @@ async def submit_compliance_audit(
         require_unique_rule_ids(enabled_rules)
         rules_bytes, rules_filename = b"", ""
     else:
-        rules_bytes = await rules_file.read()
-        if len(rules_bytes) > 2 * 1024 * 1024:
+        # 先看声明长度，再最多读到上限 +1 字节：2 MB 的限制不能等整个文件进了内存才生效
+        # （该路径在 Nginx 模板里没有请求体上限）
+        if rules_file.size is not None and rules_file.size > _MAX_RULES_FILE_BYTES:
+            raise HTTPException(status_code=413, detail="Rules file too large (max 2MB)")
+        rules_bytes = await rules_file.read(_MAX_RULES_FILE_BYTES + 1)
+        if len(rules_bytes) > _MAX_RULES_FILE_BYTES:
             raise HTTPException(status_code=413, detail="Rules file too large (max 2MB)")
         rules_filename = rules_file.filename or "rules.csv"
-        parse_rule_file(rules_bytes, rules_filename)
+        try:
+            parse_rule_file(rules_bytes, rules_filename)
+        except DuplicateRuleIdError:
+            raise  # 有专属的 422 映射（code=duplicate_rule_id），不要并进通用的解析失败
+        except _PARSE_ERRORS as e:
+            logger.warning("Rejected unparsable rules file %r: [%s] %s", rules_filename, type(e).__name__, e)
+            raise HTTPException(status_code=422, detail="规则文件无法解析，请检查是否为完整的 CSV 或 XLSX 文件") from e
         use_rule_library = False
 
     if len(transcript.encode()) > 500 * 1024:

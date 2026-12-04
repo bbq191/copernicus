@@ -13,6 +13,8 @@ router = APIRouter(prefix="/api/v1", tags=["基础 AI"])
 # 第三方格式：[2026-04-17 14:29:37]{...JSON...}
 _THIRD_PARTY_RE = re.compile(r"^\[[^\]]+\](\{.+\})$", re.DOTALL)
 
+_MAX_TRANSCRIPT_BYTES = 500 * 1024
+
 
 def _extract_transcript(raw: str) -> str:
     """从第三方格式中提取 content 字段；解析失败则原文返回。"""
@@ -109,10 +111,15 @@ async def submit_transcript_evaluation_task(
 
     如需指定模板，请改用 `POST /evaluate/text/async`。
     """
-    body = await request.body()
-    if len(body) > 500 * 1024:
-        raise HTTPException(status_code=413, detail="Request body too large (max 500 KB)")
-    raw = body.decode("utf-8")
+    # 边收边计数，超过上限立即拒绝，不把整个请求体读进内存后才判断
+    chunks: list[bytes] = []
+    received = 0
+    async for chunk in request.stream():
+        received += len(chunk)
+        if received > _MAX_TRANSCRIPT_BYTES:
+            raise HTTPException(status_code=413, detail="Request body too large (max 500 KB)")
+        chunks.append(chunk)
+    raw = b"".join(chunks).decode("utf-8")
     transcript = _extract_transcript(raw)
     if not transcript.strip():
         raise HTTPException(status_code=422, detail="Text must not be empty")

@@ -1,0 +1,115 @@
+# 代码安全与缺陷审核及修复
+
+- Task ID: 2026-12-04-security-audit
+- 负责 bot: copernicus
+- 状态: pending
+- 执行方: box-agent
+- 分支: feat/security-audit（从最新 origin/master 切出）
+- 更新时间: 2026-12-04T11:53+08:00
+- 引用: 无
+
+## 需求原文
+> 请开审核项目是否存在bug/安全漏洞等问题，并修复同时更新所有文档至最新，移除已失效文档和内容
+>
+> 讨论结论：上述范围不能做成一张「全盘查漏、修完并改完文档」的任务单。本单只做代码与配置的安全/缺陷审核，以及对已核实、且不需要另行产品或发布授权的问题进行修复。文档盘点与更新见并行单 `2026-12-04-docs-refresh`。用户确认之前不要开始实装。
+
+## 输入
+- 背景：指向 vault `Projects/copernicus/context.md`，不复制。
+- 基线：写单时 `origin/master` 为 `e93615ef6c7bca3026b4f648e32439925054f010`。实装前重新 `git fetch`，以当时最新 `origin/master` 为准。
+- 克隆：须使用已与 `origin/master` 对齐的工作树（例如 `/workspace/copernicus-ai-rewrite`，或从 `https://github.com/bbq191/copernicus.git` 新开只读/施工克隆）。不要把 `/home/box/repos/copernicus` 的本地 master 当作基线：它可能仍停在改写前的历史，不可从它切分支，也不可向 origin 推送或合并它。
+- 已知前提（写单时已路径级核对，不打开内容）：当前树不包含 `backend/.env.prod` / `backend/.env.example`；这些路径仍存在于 `origin/master` 可达历史（删除提交为 `50894ca`）；`origin/chore/uv`（`b0f53f7`）的树仍跟踪上述两个路径。五张库内任务单均已 verified，但发布阻断未解除。
+
+## 涉及文件
+本单先审核、再只改已纳入范围的修复。写单时预期会碰到：
+- `.gitignore`
+- `backend/src/copernicus/config.py`
+- `backend/src/copernicus/main.py`
+- `backend/src/copernicus/error_handlers.py`
+- `backend/src/copernicus/routers/transcription.py`
+- `backend/src/copernicus/routers/upload.py`
+- `backend/src/copernicus/routers/task.py`
+- `backend/src/copernicus/services/task_store.py`
+- `backend/src/copernicus/services/upload_session.py`
+- `backend/src/copernicus/services/persistence.py`
+- `frontend/package.json`
+- `frontend/package-lock.json`
+- `backend/tests/` 下为本单新增或修改的测试（按实际路径列入结果）
+- `frontend/` 下因依赖升级而必须改的测试或锁文件（若升级）
+确需改「涉及文件」以外的代码或测试时，写入「结果 → 偏离」。叙事性文档更新留给 `2026-12-04-docs-refresh`；本单若因修复必须改一两句会误导运维的说明，只改直接被代码行为影响到的句子，并在偏离中列出路径。
+
+## 约束
+- 不做：发布授权、改仓库可见性、加换许可证、部署或生产操作、清理或改写已推送历史中的敏感对象、force-push、合并或变基 `chore/uv`、重新打开或改已停用的 GitHub 通知工作流、改 `AFU_*` secrets、读取真实 `.env` / 密钥 / 认证材料 / 历史环境对象的内容。
+- 不做：新增完整鉴权体系（当前产品明确为「无鉴权，放在受控网络或网关之后」）。若审核认为必须加鉴权，写入结果与待拍板项，不要在本单擅自实现。
+- 不做：把置信度阈值或过滤策略改成「看起来有效」。该行为是否调整需产品拍板；本单只核实并记录，或在用户已确认方案后再改。
+- 不做：编写利用步骤、PoC、payload，或在任务单/测试里放入可直接打到内网的攻击脚本。安全测试只断言安全行为（拒绝非法标识符、拒绝越出目录的路径、错误体不含内部异常文本等）。
+- 依赖升级：只处理本单核实过、且有公开公告的问题。升级后必须跑本仓库已有测试；不要为了消告警而做跨主版本大升级，除非结果里写明理由与回归范围。
+- 只在上面的分支工作；不合并；不改「涉及文件」以外的文件，确需改时写进「结果 → 偏离」。
+- 提交信息用中文，`fix:` / `chore:` 等前缀 + 正文，不加 Co-Authored-By，也不在仓库文件或提交说明里写代码助手或二审工具名。
+- 不读密钥、`.env`、`auth*`。核查历史敏感路径只用 `git log --name-status`、`git ls-tree --name-only` 等路径级命令，不 `git show` 文件内容，不 checkout 这些路径。
+- 风险点：上传与媒体下载路径、webhook 回调目标、CORS、健康检查信息、依赖升级、日志是否可能被提交。
+
+## 分步任务
+这里写做法和自检；「什么样算好」写在「验收标准」。
+1. [ ] 从最新 `origin/master` 切出 `feat/security-audit`，确认基线 SHA 写入结果。自检：`git merge-base --is-ancestor origin/master HEAD` 成立，且工作树不含真实环境文件。
+2. [ ] 在不读取密钥与历史环境内容的前提下，完成安全与缺陷表面审核，并在「结果」写清清单。至少覆盖：认证与授权（含「无鉴权」的部署含义）、上传/标识符/媒体与关键帧路径、CORS、webhook 回调目标、错误与健康检查响应、日志与 `.gitignore`、配置与部署示例、前端/后端锁定依赖的公开漏洞公告。写单时已见到的线索必须列入清单（见下方「写单时线索」），标明已核实或待核实，以及本单已修/未修及原因。
+3. [ ] 修复已核实、且属于本单范围的问题。对每个修复：补或改测试（只断言安全或正确行为），并跑受影响的测试命令。
+4. [ ] 写单时已对照过、优先处理的项（仍须在施工中复核后再改）：
+   - `.gitignore` 未忽略 README 所称的 `logs/`（开发日志可能含任务信息）。若确认日志仍写到仓库根 `logs/`，将 `logs/` 加入忽略规则，并确认当前索引未跟踪日志文件。
+   - `GET /api/v1/health` 在 TTS 模型缺失时，`detail` 可能带出模型目录绝对路径。复核后去掉或改为不暴露主机路径的说明。
+   - 前端 `package-lock.json` 锁定依赖的公开高危公告（写单时 `npm audit --package-lock-only --omit=dev` 见 `dompurify` 3.4.16、`follow-redirects` 1.16.0、`react-router` / `react-router-dom` 7.18.4）。核实本项目是否走受影响用法后，能安全升级则升级并重跑前端测试；不能升级则在结果写明版本、公告与未升级原因。
+   - 后端锁定依赖写单时未跑语言层面的公开漏洞扫描。施工中在不导入真实环境的前提下补跑一次（若工具不可用，记为未跑与原因），对已核实的严重项按上面的升级规则处理。
+5. [ ] 下列项默认只记录、不在本单改代码，除非用户已另行确认方案：无鉴权；`callback_url` 仅检查 `http://`/`https://` 前缀即由服务端 POST（代码注释写明不做额外信任校验）；置信度过滤阈值导致几乎全部句段送 LLM；`chore/uv` 仍跟踪旧环境文件；历史 Git 对象中的已删环境路径。
+6. [ ] 跑本单涉及的检查与测试，填「结果」。不要部署，不要推默认分支。
+
+### 写单时线索（施工须复核，不得当作已修）
+已核实：
+- 应用层无鉴权；规则 CRUD、任务删除、模板重载、媒体下载、任务列表等均对能访问 API 的调用方开放。README 已写明须放在受控网络或网关之后。生产 Nginx 模板把后端绑在 `127.0.0.1`，并限制 `/docs`、`/redoc`、`/openapi.json` 仅本机；`/metrics` 不在模板中转发。开发入口 `run_dev.py` 监听 `0.0.0.0:8000`。
+- `file_hash` 要求 64 位小写十六进制，`task_id` 要求 32 位小写十六进制；关键帧 `filename` 有字符白名单，并以 `is_file()` 避免把 `..` 当成文件。
+- 未处理异常经统一处理器返回固定中文说明，不把异常文本发给客户端；日志记录 `exc_info`。
+- `origin/master` 可达历史仍包含已删除的 `backend/.env.prod`、`backend/.env.example` 及根目录 `.env.example`（路径级，未打开内容）。`origin/chore/uv`（`b0f53f7`，未改写也未合并）的树仍跟踪前两个路径。公开仓库上的该分支不在本单处理。
+- 根目录 `openapi.json` 仍停在 `9e534b1`（2026-04-29），与当前路由和 `duplicate_rule_id` 不一致。刷新快照归文档单；本单不要为导出规范去读真实环境或启动模型。
+- 库内五张任务单均为 verified，发布阻断未解除。本单不改变这一发布状态。
+
+待核实或需拍板：
+- `callback_url` 由服务端 POST，缺少对环回、链路本地、元数据地址等目标的限制（是否收紧需拍板）。
+- `Settings` 未设置 `extra='forbid'`，与 `docs/intro/deployment.md` 中「不认识的键会导致启动报错」可能不符。以最小、无密钥的临时环境复核；若文档有误，留给文档单更正。
+- `get_media_path` 对历史 `audio_path` 是否限制在上传目录内。
+- 置信度过滤：补丁缺失只是原因之一；即便有补丁，合并段平均置信度相对默认阈值 0.95 可能仍几乎全送 LLM。产品策略另议。
+- 前端上述高危公告是否落在本项目实际调用路径；后端锁定依赖是否另有已公开严重漏洞。
+
+## 验收标准
+- [ ] 结果中有一份审核清单，至少包含「分步任务」要求覆盖的表面，以及上面「写单时线索」的每一条。每条都有：路径或配置名、严重程度、已核实或待核实、本单已修或未修及原因。缺任一条算没完成。
+- [ ] 若修改了 `.gitignore` 以忽略开发日志：`git check-ignore -v logs/dummy.log`（或代码实际使用的日志目录下的同名探测文件）应显示被忽略；`git ls-files -- 'logs/' '**/logs/**'` 在本分支相对基线不应新增被跟踪的日志文件。若施工复核后日志根本不写在仓库内，应在结果说明实际路径，且不因此误改忽略规则。
+- [ ] 若修改了健康检查响应：在不启动真实模型、不读真实 `.env` 的测试中，TTS 或组件缺失时的 `detail`（或等价字段）不应包含主机绝对路径。可用现有或新增测试断言该字段的内容约束。未改此项时，结果须写明复核结论与未改原因。
+- [ ] 若升级了前端或后端锁定依赖：写明升级前后版本与对应公开公告标识；运行 `cd frontend && npm ci && npx tsc -b && npm run lint && npm test`（前端有改时）以及 `cd backend && ruff check src tests && pytest -q`（后端有改时），应全部通过，或在结果列出失败用例与处理。若前端升级针对写单时的 audit 项，再跑 `npm audit --package-lock-only --omit=dev`，结果中应说明这些公告是否消失，未消失的原因是什么。
+- [ ] 无论是否升级依赖：后端至少运行 `ruff check src tests` 与 `pytest -q`（在 `backend/` 下，使用假对象、不下载模型）；若本单改了前端，还须运行上条的前端命令。全部通过，或写明允许的例外与原因。未跑算没完成。
+- [ ] 上传哈希、任务 id、关键帧文件名的既有约束未被放宽：非法标识符仍应得到 422（或现有的 `InvalidIdentifierError` 映射），而不是在上传目录外读写文件。若改了相关代码，须有测试覆盖这些拒绝行为。
+- [ ] 「不做」的事确实没做：`git log origin/master..HEAD --name-status` 不含历史改写、`chore/uv` 合并、工作流密钥、发布或部署脚本的实装改动；结果中明确未读取真实环境文件内容。可用 `git merge-base --is-ancestor origin/chore/uv HEAD` 应为否，来确认没有把该分支合进来。
+
+## 交付物
+代码提交到上面的分支并推送；「结果」填好；状态改为 done 或 blocked。
+
+## 给执行方的指令
+默认（`box-agent`）由负责方在用户确认后执行。工作树必须基于最新 `origin/master`，不要使用可能分叉的共享克隆本地 master：
+```
+oc-exec <与 origin/master 对齐的 copernicus 仓库目录> .dev/tasks/2026-12-04-security-audit.md --push --owner <agent id>
+```
+包装器会钉死施工模型与思考，给本次施工一个 Dispatch ID，按任务单把状态改为 accepted，按「分步任务」做完，填好「结果」，改为 done 或 blocked，有远端且带 `--push` 时可推任务分支。`--push` 时提交信息带 `[skip-notify]`。卡住需拍板则就地挂起，问题写回任务单。同一任务按约定返工时尽量接上原会话，每次仍发新 Dispatch ID。不合并、不部署。
+
+## 结果
+<!-- 执行方填写 -->
+- 执行方 / 开始–结束时间：
+- base..head：
+- 提交：| 步骤 | 提交号 | 文件 | 说明 |
+- 测试：| 命令 | 通过 / 失败 / 未跑 | 摘要 |
+- 审核清单：
+- 遇到的问题：
+- 偏离：无
+- 未完成：
+
+## 审查
+<!-- 负责方填写 -->
+- 验收：通过 / 退回（附关键证据：命令、路径:行号；长输出写路径）
+- 二审：阻断 / 建议 / 线索，依据、置信度、未核实，及采纳与否和理由（结论写进本栏，不提交回执文件，不写工具名）
+- 文案：建议或无需修改，以及是否采纳和理由（仅施工新写或改过用户可见文字时才做；与二审分开，只读、非阻断，不因此退回开发或挡住合并；不提交回执，不写工具名）
+- 合并：PR 链接、合并提交号；状态保持 done，写「已合并 <sha>，待最终验收」，等 vinci 最终通过后再改为 verified

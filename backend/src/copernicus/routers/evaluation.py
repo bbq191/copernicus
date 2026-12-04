@@ -3,6 +3,7 @@ import re
 
 from fastapi import APIRouter, Depends, Form, HTTPException, Request
 
+from copernicus.body_limit import limit_route_body, read_body_limited
 from copernicus.dependencies import get_task_store, get_template_manager
 from copernicus.schemas.task import TaskStatus, TaskSubmitResponse
 from copernicus.services.task_store import TaskStore
@@ -14,6 +15,9 @@ router = APIRouter(prefix="/api/v1", tags=["基础 AI"])
 _THIRD_PARTY_RE = re.compile(r"^\[[^\]]+\](\{.+\})$", re.DOTALL)
 
 _MAX_TRANSCRIPT_BYTES = 500 * 1024
+_MAX_TEXT_BYTES = 500 * 1024
+# multipart 的边界、字段名等固定开销很小，留 64 KB 余量
+_MULTIPART_OVERHEAD_BYTES = 64 * 1024
 
 
 def _extract_transcript(raw: str) -> str:
@@ -84,7 +88,7 @@ async def submit_text_evaluation_task(
     """
     if not text.strip():
         raise HTTPException(status_code=422, detail="Text must not be empty")
-    if len(text.encode()) > 500 * 1024:
+    if len(text.encode()) > _MAX_TEXT_BYTES:
         raise HTTPException(status_code=413, detail="Text too large (max 500 KB)")
     task_id = store.submit_text_evaluation(
         text, template_id=template_id, parent_task_id=parent_task_id
@@ -111,17 +115,19 @@ async def submit_transcript_evaluation_task(
 
     如需指定模板，请改用 `POST /evaluate/text/async`。
     """
-    # 边收边计数，超过上限立即拒绝，不把整个请求体读进内存后才判断
-    chunks: list[bytes] = []
-    received = 0
-    async for chunk in request.stream():
-        received += len(chunk)
-        if received > _MAX_TRANSCRIPT_BYTES:
-            raise HTTPException(status_code=413, detail="Request body too large (max 500 KB)")
-        chunks.append(chunk)
-    raw = b"".join(chunks).decode("utf-8")
+    # 路由层已按同一上限拦截；这里仍边收边计数，保证直接调用端点函数时上限同样生效
+    body = await read_body_limited(request, _MAX_TRANSCRIPT_BYTES)
+    try:
+        raw = body.decode("utf-8")
+    except UnicodeDecodeError:
+        raise HTTPException(status_code=422, detail="Request body must be UTF-8 encoded text")
     transcript = _extract_transcript(raw)
     if not transcript.strip():
         raise HTTPException(status_code=422, detail="Text must not be empty")
     task_id = store.submit_text_evaluation(transcript, template_id="universal")
     return TaskSubmitResponse(task_id=task_id, status=TaskStatus.PENDING)
+
+
+# multipart 解析会把整个请求体先收完再进端点：上限要在路由层拦
+limit_route_body(router, "/evaluate/text/async", _MAX_TEXT_BYTES + _MULTIPART_OVERHEAD_BYTES)
+limit_route_body(router, "/evaluate/transcript/async", _MAX_TRANSCRIPT_BYTES)

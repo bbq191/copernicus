@@ -1,6 +1,7 @@
 import asyncio
 import contextlib
 import logging
+import re
 import time
 import uuid
 from datetime import datetime, timezone
@@ -42,6 +43,18 @@ _INTERRUPTED_MESSAGE = "服务重启导致任务中断，请重新转写或重�
 _CANCELLED_MESSAGE = "任务已取消"
 
 _WEBHOOK_TIMEOUT_S = 5.0
+
+# 失败原因来自任意异常的文本（含 ffmpeg 输出），可能带出主机上的文件或模型目录。
+# 这些原因会经任务状态接口返回给调用方并写入 failure.json，落笔前把路径替换掉；完整文本只留在日志里
+_POSIX_PATH_RE = re.compile(r"(?<![\w/])(?:/ *[^\s/\\\"'<>|]+){2,}")
+_WINDOWS_PATH_RE = re.compile(r"(?<![A-Za-z])[A-Za-z]:\\[^\s\"'<>|]+")
+_PATH_PLACEHOLDER = "<路径>"
+
+
+def _redact_paths(text: str) -> str:
+    """把文本里的绝对路径（含 Windows 盘符路径）替换为占位符，其余内容原样保留。"""
+    return _WINDOWS_PATH_RE.sub(_PATH_PLACEHOLDER, _POSIX_PATH_RE.sub(_PATH_PLACEHOLDER, text))
+
 
 # 仅这些阶段可安全取消：其余阶段（ASR 推理、视觉扫描）运行在线程中，无法中断，
 # 取消协程会让线程继续占用 GPU，同时放行下一个任务，造成显存冲突
@@ -107,14 +120,18 @@ class TaskStore:
         return {tid for tid, t in self._tasks.items() if t.status not in TERMINAL_STATUSES}
 
     def get_media_path(self, task_id: str) -> Path | None:
-        """返回任务对应的原始媒体文件路径，优先视频，无视频则音频（含旧数据的 audio_path 兜底）。"""
+        """返回任务对应的原始媒体文件路径，优先视频，无视频则音频（含旧数据的 audio_path 兜底）。
+
+        只返回上传目录内的普通文件。兜底的 audio_path 来自历史记录，可能已被换成目录、
+        已不存在，或指向上传目录之外，这些都不作为可下载内容返回。
+        """
         media_path = self._persistence.find_video(task_id) or self._persistence.find_audio(task_id)
-        if media_path and media_path.exists():
+        if media_path is not None:
             return media_path
         task = self.get(task_id)
         if task and task.audio_path:
             legacy = Path(task.audio_path)
-            if legacy.exists():
+            if self._persistence.is_managed_file(legacy):
                 return legacy
         return None
 
@@ -174,7 +191,7 @@ class TaskStore:
         job = self._synthesis_jobs.get(task_id)
         if job:
             job.status = "failed"
-            job.error = error
+            job.error = _redact_paths(error)
 
     # -- hash dedup ----------------------------------------------------------
 
@@ -631,7 +648,7 @@ class TaskStore:
     def _mark_failed(self, task: TaskInfo, error: str) -> None:
         """置任务为失败并落盘失败原因，使服务重启后仍能恢复该状态。"""
         task.status = TaskStatus.FAILED
-        task.error = error
+        task.error = _redact_paths(error)
         _record_outcome(task, "failed")
         try:
             self._persistence.save_failure(task.task_id, error)

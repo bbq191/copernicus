@@ -5,6 +5,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
+from copernicus.body_limit import read_body_limited
 from copernicus.config import settings
 from copernicus.exceptions import QueueFullError
 from copernicus.dependencies import get_task_store, get_upload_session_service
@@ -105,13 +106,8 @@ async def upload_chunk(
     except (ValueError, AttributeError):
         raise HTTPException(status_code=400, detail="Invalid or missing Content-Range header")
 
-    # 先看声明的长度再读取：避免为一个超大的块先把它整个读进内存
-    declared = int(request.headers.get("content-length") or 0)
-    if declared > _MAX_CHUNK_BYTES:
-        raise HTTPException(status_code=413, detail=f"Chunk too large (max {_MAX_CHUNK_BYTES} bytes)")
-    chunk = await request.body()
-    if len(chunk) > _MAX_CHUNK_BYTES:
-        raise HTTPException(status_code=413, detail=f"Chunk too large (max {_MAX_CHUNK_BYTES} bytes)")
+    # 边收边计数：没有 Content-Length（分块传输）时也不会先把整块读进内存再判断
+    chunk = await read_body_limited(request, _MAX_CHUNK_BYTES)
     if not chunk:
         raise HTTPException(status_code=400, detail="Empty chunk body")
 

@@ -37,6 +37,18 @@ class PersistenceService:
         d.mkdir(parents=True, exist_ok=True)
         return d
 
+    def is_managed_file(self, path: Path) -> bool:
+        """path 是否为上传目录内的普通文件。
+
+        按解析后的真实路径判断：任务目录里指向目录外的符号链接不算。
+        """
+        try:
+            resolved = path.resolve()
+            resolved.relative_to(self._upload_dir.resolve())
+        except (OSError, ValueError):
+            return False
+        return resolved.is_file()
+
     def count_frames(self, task_id: str) -> int:
         frames = self.path_of(task_id) / "frames"
         return sum(1 for p in frames.iterdir() if p.is_file()) if frames.is_dir() else 0
@@ -160,13 +172,13 @@ class PersistenceService:
         d = self.path_of(task_id)
         if not d.exists():
             return None
-        for p in d.glob("audio.*"):
-            return p
+        found = next((p for p in d.glob("audio.*") if self.is_managed_file(p)), None)
+        if found is not None:
+            return found
         # fallback: legacy path ./uploads/audio/{task_id}.*
         legacy_dir = self._upload_dir / "audio"
         if legacy_dir.exists():
-            for p in legacy_dir.glob(f"{task_id}.*"):
-                return p
+            return next((p for p in legacy_dir.glob(f"{task_id}.*") if self.is_managed_file(p)), None)
         return None
 
     # -- video ---------------------------------------------------------------
@@ -175,9 +187,7 @@ class PersistenceService:
         d = self.path_of(task_id)
         if not d.exists():
             return None
-        for p in d.glob("video.*"):
-            return p
-        return None
+        return next((p for p in d.glob("video.*") if self.is_managed_file(p)), None)
 
     def frames_dir(self, task_id: str) -> Path:
         d = self.task_dir(task_id) / "frames"

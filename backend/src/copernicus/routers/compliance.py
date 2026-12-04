@@ -1,3 +1,4 @@
+import csv
 import json
 import logging
 import zipfile
@@ -8,6 +9,7 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Response, Upl
 from openpyxl.utils.exceptions import InvalidFileException
 from pydantic import BaseModel, Field, model_validator
 
+from copernicus.body_limit import limit_route_body
 from copernicus.dependencies import get_rule_store, get_task_store
 from copernicus.exceptions import ComplianceError, DuplicateRuleIdError
 from copernicus.schemas.compliance import ComplianceResponse
@@ -23,9 +25,24 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/v1", tags=["高阶 AI"])
 
 _MAX_RULES_FILE_BYTES = 2 * 1024 * 1024
+_MAX_TRANSCRIPT_BYTES = 500 * 1024
+# multipart 的边界、字段名等固定开销很小，留 64 KB 余量
+_MULTIPART_OVERHEAD_BYTES = 64 * 1024
 
-# 调用方上传的规则文件解析失败时的异常：这些都是文件内容的问题，不是服务端故障
-_PARSE_ERRORS = (ComplianceError, zipfile.BadZipFile, InvalidFileException, KeyError, EOFError, OSError)
+# 调用方上传的规则文件解析失败时的异常：这些都是文件内容的问题，不是服务端故障。
+# ValueError 覆盖 pydantic 校验失败与超长数字编号，SyntaxError 覆盖 XML 解析错误
+_PARSE_ERRORS = (
+    ComplianceError,
+    zipfile.BadZipFile,
+    InvalidFileException,
+    KeyError,
+    EOFError,
+    OSError,
+    UnicodeDecodeError,
+    csv.Error,
+    ValueError,
+    SyntaxError,
+)
 
 
 @router.post(
@@ -92,7 +109,7 @@ async def submit_compliance_audit(
             raise HTTPException(status_code=422, detail="规则文件无法解析，请检查是否为完整的 CSV 或 XLSX 文件") from e
         use_rule_library = False
 
-    if len(transcript.encode()) > 500 * 1024:
+    if len(transcript.encode()) > _MAX_TRANSCRIPT_BYTES:
         raise HTTPException(status_code=413, detail="Transcript too large (max 500 KB)")
 
     try:
@@ -284,3 +301,9 @@ async def export_compliance_report(
             "Content-Disposition": f'attachment; filename="compliance_{task_id[:8]}.xlsx"'
         },
     )
+
+
+# multipart 解析会把整个请求体先收完再进端点：上限要在路由层拦
+limit_route_body(
+    router, "/tasks/compliance_audit", _MAX_RULES_FILE_BYTES + _MAX_TRANSCRIPT_BYTES + _MULTIPART_OVERHEAD_BYTES
+)

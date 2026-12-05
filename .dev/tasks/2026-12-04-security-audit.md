@@ -2,10 +2,10 @@
 
 - Task ID: 2026-12-04-security-audit
 - 负责 bot: copernicus
-- 状态: done
+- 状态: verified
 - 执行方: box-agent
 - 分支: feat/security-audit（从最新 origin/master 切出）
-- 更新时间: 2026-12-05T08:34:25+08:00
+- 更新时间: 2026-12-05T10:44:30+08:00
 - 引用: 无
 
 ## 需求原文
@@ -216,10 +216,10 @@ oc-exec <与 origin/master 对齐的 copernicus 仓库目录> .dev/tasks/2026-12
 
 ## 审查
 <!-- 负责方填写 -->
-- 验收：通过。本轮已完成先前确认的 4 项代码与测试，并补了 `compliance_audit` 的 `transcript` 元素类型与过深嵌套校验。负责方在施工工作树上独立核对（相对含代码的提交 `f0844df`，其后仅整理任务单）：导入 `copernicus.main` 成功（title Copernicus）；`cd backend && uv run --extra dev ruff check src tests` 通过；`uv run --extra dev pytest -q` 为 567 passed、3 warnings，12.80s；`cd frontend && npx tsc -b && npm run lint && npm test` 为 10 个文件、76 passed；`npm audit --package-lock-only --omit=dev` 为 0 vulnerabilities；`git check-ignore -v logs/dummy.log` 命中 `.gitignore:8`；`git ls-files -- 'logs/' '**/logs/**'` 为空；`git merge-base --is-ancestor origin/chore/uv HEAD` 为否，`origin/master` 是本分支祖先；`origin/master..HEAD` 的提交说明无不应进入仓库的留痕。未读取真实环境文件。未改部署脚本、CI、CORS、Nginx，未改 `synthesis.py` 的 `exists()` 检查。本提交将上一轮退回记录移入「返工史」，并把「结果」中的 `TestBodyLimit` 更正为实际类名 `TestBodyLimited`。本栏通过不等于已 verified，最终验收仍由用户在本机确认。
+- 验收：通过。本轮已完成先前确认的 4 项代码与测试，并补了 `compliance_audit` 的 `transcript` 元素类型与过深嵌套校验。负责方在施工工作树上独立核对（相对含代码的提交 `f0844df`，其后仅整理任务单）：导入 `copernicus.main` 成功（title Copernicus）；`cd backend && uv run --extra dev ruff check src tests` 通过；`uv run --extra dev pytest -q` 为 567 passed、3 warnings，12.80s；`cd frontend && npx tsc -b && npm run lint && npm test` 为 10 个文件、76 passed；`npm audit --package-lock-only --omit=dev` 为 0 vulnerabilities；`git check-ignore -v logs/dummy.log` 命中 `.gitignore:8`；`git ls-files -- 'logs/' '**/logs/**'` 为空；`git merge-base --is-ancestor origin/chore/uv HEAD` 为否，`origin/master` 是本分支祖先；`origin/master..HEAD` 的提交说明无不应进入仓库的留痕。未读取真实环境文件。未改部署脚本、CI、CORS、Nginx，未改 `synthesis.py` 的 `exists()` 检查。本提交将上一轮退回记录移入「返工史」，并把「结果」中的 `TestBodyLimit` 更正为实际类名 `TestBodyLimited`。用户已于 2026-12-05 确认本机最终验收，状态改为 verified。
 - 二审：通过，置信度高。无阻断项。建议（本轮不改代码，未确认前不改部署模板）：1）音视频表单先写入 `uploads/.incoming/*.part`，队列已满等提交失败时未立即删除临时文件，只靠 24 小时生命周期清理且不计入配额淘汰，宜在落盘前预检容量并在失败分支清理；2）XLSX 虽已按真实解压字节封顶，但 `openpyxl.load_workbook(..., data_only=True)` 加 `iter_rows` 遇到极端稀疏坐标时仍可能在事件循环线程内同步遍历过大行列，宜限制最大行列或改流式只读并放入后台线程；3）Nginx 模板对整个 `/api/v1/tasks/` 仍是 `client_max_body_size 15000m`，同前缀下部分未走路由层限流的写接口（如 `rerun-transcript` 及若干 JSON 接口）没有应用层请求体上限，后续收紧模板时应把大体积上限只留给上传路径，或为其余子路由补较小限额；4）「审查」栏归档与 `TestBodyLimited` 类名已在本提交处理。线索：写单时已有的执行方标识不是本分支新增；应用层无鉴权、`callback_url`、CORS 凭据组合、部署/CI 未消费锁文件、`synthesis.py` 只用 `exists()`、滞后的 `openapi.json`、以及历史中的环境路径与 `chore/uv`，继续按既有约束留待拍板或文档单，不改写历史。
 - 文案：本轮没有新写或改过给用户看的界面文案或说明文档，无需做文案建议。
-- 合并：已合并 `c6d898ce92b47d04515461578754f1f155a25da2`，待最终验收。
+- 合并：已合并 `c6d898ce92b47d04515461578754f1f155a25da2`。用户已于 2026-12-05 确认最终验收。
 
 ## 返工史
 ### 2026-12-04 限额再次中断（代码未落地）
